@@ -1,11 +1,13 @@
-import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/main_layout.dart';
 import 'package:flutter/material.dart';
-
-import 'features/dashboard/presentation/pages/dashboard_page.dart';
-
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'package:doan_appqlthuchi/features/auth/presentation/pages/login_page.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const MyApp());
 }
 

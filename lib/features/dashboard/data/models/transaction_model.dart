@@ -19,6 +19,32 @@ class TransactionModel {
     required this.date,
   });
 
+  // Chuyển đổi thành Map để lưu lên Firestore
+  Map<String, dynamic> toMap() {
+    return {
+      'title': title,
+      'amount': amount,
+      'isIncome': isIncome,
+      'category': category.name,
+      'date': date.millisecondsSinceEpoch,
+    };
+  }
+
+  // Khởi tạo TransactionModel từ Document Firestore
+  factory TransactionModel.fromMap(String id, Map<String, dynamic> map) {
+    return TransactionModel(
+      id: id,
+      title: map['title'] ?? '',
+      amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+      isIncome: map['isIncome'] ?? false,
+      category: CategoryType.values.firstWhere(
+        (e) => e.name == map['category'],
+        orElse: () => CategoryType.Other,
+      ),
+      date: DateTime.fromMillisecondsSinceEpoch(map['date'] ?? 0),
+    );
+  }
+
   // Hàm lấy Icon
   IconData get categoryIcon {
     switch (category) {

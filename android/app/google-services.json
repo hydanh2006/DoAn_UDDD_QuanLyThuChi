@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "518295299705",
+    "project_id": "doan-appqlthuchi",
+    "storage_bucket": "doan-appqlthuchi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:518295299705:android:a13c72f4babce9c403d6a8",
+        "android_client_info": {
+          "package_name": "com.example.doan_appqlthuchi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD5QTr0r3fyOPdrpWZriUldLItGUSBaBZE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

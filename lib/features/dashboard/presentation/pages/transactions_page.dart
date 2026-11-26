@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
-import 'package:doan_appqlthuchi/features/dashboard/data/mock_data.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_transaction_dialog.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -13,6 +13,7 @@ class TransactionsPage extends StatefulWidget {
 }
 
 class _TransactionsPageState extends State<TransactionsPage> {
+  final TransactionService _txService = TransactionService();
   String _searchQuery = '';
   String _selectedFilter = 'Tất cả';
 
@@ -24,9 +25,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
     );
 
     if (result != null) {
-      setState(() {
-        mockTransactions.insert(0, result);
-      });
+      await _txService.addTransaction(result);
     }
   }
 
@@ -39,12 +38,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
     );
 
     if (result != null) {
-      setState(() {
-        final index = mockTransactions.indexWhere((tx) => tx.id == result.id);
-        if (index != -1) {
-          mockTransactions[index] = result;
-        }
-      });
+      await _txService.updateTransaction(result);
     }
   }
 
@@ -52,20 +46,25 @@ class _TransactionsPageState extends State<TransactionsPage> {
   Widget build(BuildContext context) {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
-    // Lọc giao dịch theo tìm kiếm và bộ lọc (Tất cả / Thu nhập / Chi phí)
-    final filteredTransactions = mockTransactions.where((tx) {
-      final matchesSearch = tx.title.toLowerCase().contains(
-        _searchQuery.toLowerCase(),
-      );
-      if (_selectedFilter == 'Tất cả') return matchesSearch;
-      if (_selectedFilter == 'Thu nhập') return tx.isIncome && matchesSearch;
-      if (_selectedFilter == 'Chi phí') return !tx.isIncome && matchesSearch;
-      return matchesSearch;
-    }).toList();
-
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
+      body: StreamBuilder<List<TransactionModel>>(
+        stream: _txService.getTransactionsStream(),
+        builder: (context, snapshot) {
+          final allTransactions = snapshot.data ?? [];
+
+          // Lọc giao dịch theo tìm kiếm và bộ lọc (Tất cả / Thu nhập / Chi phí)
+          final filteredTransactions = allTransactions.where((tx) {
+            final matchesSearch = tx.title.toLowerCase().contains(
+              _searchQuery.toLowerCase(),
+            );
+            if (_selectedFilter == 'Tất cả') return matchesSearch;
+            if (_selectedFilter == 'Thu nhập') return tx.isIncome && matchesSearch;
+            if (_selectedFilter == 'Chi phí') return !tx.isIncome && matchesSearch;
+            return matchesSearch;
+          }).toList();
+
+          return SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,12 +257,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                                       size: 20,
                                       color: Colors.redAccent,
                                     ),
-                                    onPressed: () {
-                                      setState(() {
-                                        mockTransactions.removeWhere(
-                                          (item) => item.id == tx.id,
-                                        );
-                                      });
+                                    onPressed: () async {
+                                      await _txService.deleteTransaction(tx.id);
                                     },
                                   ),
                                 ],
@@ -276,13 +271,15 @@ class _TransactionsPageState extends State<TransactionsPage> {
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openAddTransactionDialog,
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
-    );
+      );
+    },
+  ),
+  floatingActionButton: FloatingActionButton(
+    onPressed: _openAddTransactionDialog,
+    backgroundColor: AppColors.primary,
+    child: const Icon(Icons.add, color: Colors.white),
+  ),
+);
   }
 
   String _getCategoryName(CategoryType type) {

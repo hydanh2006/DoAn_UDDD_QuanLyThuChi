@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
-import 'package:doan_appqlthuchi/features/dashboard/data/mock_data.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_transaction_dialog.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_budget_dialog.dart';
 
@@ -51,6 +51,7 @@ class BudgetPage extends StatefulWidget {
 }
 
 class _BudgetPageState extends State<BudgetPage> {
+  final TransactionService _txService = TransactionService();
   String _selectedTab = 'Tháng này';
 
   final List<BudgetModel> _budgets = [
@@ -64,12 +65,6 @@ class _BudgetPageState extends State<BudgetPage> {
       warningPercent: 80,
     ),
   ];
-
-  double _calculateSpentAmount(CategoryType category) {
-    return mockTransactions
-        .where((tx) => !tx.isIncome && tx.category == category)
-        .fold(0.0, (sum, tx) => sum + tx.amount);
-  }
 
   void _showAddBudgetDialog({BudgetModel? editBudget}) {
     showDialog(
@@ -96,9 +91,7 @@ class _BudgetPageState extends State<BudgetPage> {
     );
 
     if (result != null) {
-      setState(() {
-        mockTransactions.insert(0, result);
-      });
+      await _txService.addTransaction(result);
     }
   }
 
@@ -106,18 +99,29 @@ class _BudgetPageState extends State<BudgetPage> {
   Widget build(BuildContext context) {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
-    double totalLimit = _budgets.fold(0.0, (sum, b) => sum + b.limitAmount);
-    double totalSpent = _budgets.fold(
-      0.0,
-      (sum, b) => sum + _calculateSpentAmount(b.category),
-    );
-    double overallProgress = totalLimit > 0
-        ? (totalSpent / totalLimit).clamp(0.0, 1.0)
-        : 0.0;
-
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
+      body: StreamBuilder<List<TransactionModel>>(
+        stream: _txService.getTransactionsStream(),
+        builder: (context, snapshot) {
+          final transactions = snapshot.data ?? [];
+
+          double calculateSpent(CategoryType category) {
+            return transactions
+                .where((tx) => !tx.isIncome && tx.category == category)
+                .fold(0.0, (sum, tx) => sum + tx.amount);
+          }
+
+          double totalLimit = _budgets.fold(0.0, (sum, b) => sum + b.limitAmount);
+          double totalSpent = _budgets.fold(
+            0.0,
+            (sum, b) => sum + calculateSpent(b.category),
+          );
+          double overallProgress = totalLimit > 0
+              ? (totalSpent / totalLimit).clamp(0.0, 1.0)
+              : 0.0;
+
+          return SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -278,7 +282,7 @@ class _BudgetPageState extends State<BudgetPage> {
               separatorBuilder: (context, index) => const SizedBox(height: 16),
               itemBuilder: (context, index) {
                 final budget = _budgets[index];
-                final spent = _calculateSpentAmount(budget.category);
+                final spent = calculateSpent(budget.category);
                 final progress = budget.limitAmount > 0
                     ? (spent / budget.limitAmount).clamp(0.0, 1.0)
                     : 0.0;
@@ -410,8 +414,10 @@ class _BudgetPageState extends State<BudgetPage> {
             ),
           ],
         ),
-      ),
-    );
+      );
+    },
+  ),
+);
   }
 
   Widget _buildTabButton(String title, bool isSelected, VoidCallback onTap) {

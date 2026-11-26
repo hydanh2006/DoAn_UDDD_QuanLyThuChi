@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
-import 'package:doan_appqlthuchi/features/dashboard/data/mock_data.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/transaction_item.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_transaction_dialog.dart';
 
@@ -17,6 +16,8 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
+  final TransactionService _txService = TransactionService();
+
   void _showTransactionForm(BuildContext context) async {
     final result = await showDialog<TransactionModel>(
       context: context,
@@ -24,22 +25,29 @@ class _DashboardPageState extends State<DashboardPage> {
     );
 
     if (result != null) {
-      setState(() {
-        mockTransactions.insert(0, result);
-      });
+      await _txService.addTransaction(result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-    final double currentBalance = calculateCurrentBalance();
-    final double totalIncome = calculateTotalIncome();
-    final double totalExpense = calculateTotalExpense();
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SingleChildScrollView(
+      body: StreamBuilder<List<TransactionModel>>(
+        stream: _txService.getTransactionsStream(),
+        builder: (context, snapshot) {
+          final transactions = snapshot.data ?? [];
+          final double totalIncome = transactions
+              .where((tx) => tx.isIncome)
+              .fold(0.0, (sum, tx) => sum + tx.amount);
+          final double totalExpense = transactions
+              .where((tx) => !tx.isIncome)
+              .fold(0.0, (sum, tx) => sum + tx.amount);
+          final double currentBalance = totalIncome - totalExpense;
+
+          return SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,41 +200,62 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             const SizedBox(height: 16),
 
-            // Danh sách giao dịch động
+            // Danh sách giao dịch động từ Firebase
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
                 border: Border.all(color: Colors.grey.shade300),
                 borderRadius: BorderRadius.circular(12.0),
               ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: mockTransactions.length,
-                separatorBuilder: (context, index) =>
-                    Divider(color: Colors.grey.shade200, height: 1),
-                itemBuilder: (context, index) {
-                  final tx = mockTransactions[index];
-                  final formattedDate =
-                      "${tx.date.day.toString().padLeft(2, '0')}/${tx.date.month.toString().padLeft(2, '0')}/${tx.date.year}";
+              child: snapshot.connectionState == ConnectionState.waiting
+                  ? const Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : transactions.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(32.0),
+                          child: Center(
+                            child: Text(
+                              'Chưa có giao dịch nào.\nBấm "+ Thêm giao dịch" để lưu vào Firebase!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: transactions.take(5).length,
+                          separatorBuilder: (context, index) =>
+                              Divider(color: Colors.grey.shade200, height: 1),
+                          itemBuilder: (context, index) {
+                            final tx = transactions[index];
+                            final formattedDate =
+                                "${tx.date.day.toString().padLeft(2, '0')}/${tx.date.month.toString().padLeft(2, '0')}/${tx.date.year}";
 
-                  return TransactionItem(
-                    title: tx.title,
-                    time: formattedDate,
-                    amount: tx.amount,
-                    isIncome: tx.isIncome,
-                    icon: tx.categoryIcon,
-                    iconBackgroundColor: tx.categoryColor.withValues(
-                      alpha: 0.1,
-                    ),
-                  );
-                },
-              ),
+                            return TransactionItem(
+                              title: tx.title,
+                              time: formattedDate,
+                              amount: tx.amount,
+                              isIncome: tx.isIncome,
+                              icon: tx.categoryIcon,
+                              iconBackgroundColor: tx.categoryColor.withValues(
+                                alpha: 0.1,
+                              ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),
-      ),
-    );
+      );
+    },
+  ),
+);
   }
 
   Widget _buildSummaryItem({
