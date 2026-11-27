@@ -22,6 +22,8 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   bool _obscurePassword = true;
   bool _hasError = false; // Biến kiểm soát việc hiện lỗi
+  String _errorMessage =
+      'Tên đăng nhập hoặc mật khẩu không đúng. Vui lòng thử lại.';
 
   // Bộ điều khiển để lấy dữ liệu người dùng nhập
   final TextEditingController _usernameController = TextEditingController();
@@ -41,6 +43,17 @@ class _LoginPageState extends State<LoginPage> {
     final isValid = await UserSessionService().verifyLogin(username, password);
 
     if (isValid) {
+      final isLocked = await UserSessionService().isAccountLocked(username);
+      if (isLocked) {
+        if (!mounted) return;
+        setState(() {
+          _hasError = true;
+          _errorMessage =
+              'Tài khoản "$username" đang bị Quản trị viên tạm khóa. Vui lòng liên hệ Admin!';
+        });
+        return;
+      }
+
       await UserSessionService().loginUser(username);
       // Nạp lại toàn bộ dữ liệu riêng biệt cho tài khoản vừa đăng nhập
       await NotificationStore().loadNotifications();
@@ -62,6 +75,8 @@ class _LoginPageState extends State<LoginPage> {
     } else {
       setState(() {
         _hasError = true;
+        _errorMessage =
+            'Tên đăng nhập hoặc mật khẩu không đúng. Vui lòng thử lại.';
       });
     }
   }
@@ -192,9 +207,9 @@ class _LoginPageState extends State<LoginPage> {
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: Colors.red.shade200),
                         ),
-                        child: const Text(
-                          'Tên đăng nhập hoặc mật khẩu không đúng. Vui lòng thử lại.',
-                          style: TextStyle(color: Colors.red, fontSize: 13),
+                        child: Text(
+                          _errorMessage,
+                          style: const TextStyle(color: Colors.red, fontSize: 13),
                         ),
                       ),
                       const SizedBox(height: 16),

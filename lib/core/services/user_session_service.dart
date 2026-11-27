@@ -63,6 +63,10 @@ class UserSessionService {
     return false;
   }
 
+  Future<bool> isAccountLocked(String username) async {
+    return CloudSyncService().isUserLocked(username);
+  }
+
   Future<void> registerAccount(String username, String password) async {
     final prefs = await SharedPreferences.getInstance();
     final accounts = await _getAccountsMap();

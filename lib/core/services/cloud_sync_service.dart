@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 
 /// Dịch vụ đồng bộ dữ liệu người dùng & tài khoản lên Cloud Firestore
 class CloudSyncService {
@@ -102,6 +103,7 @@ class CloudSyncService {
         result.add({
           'username': username,
           'password': data['password']?.toString() ?? '',
+          'isLocked': data['isLocked'] == true,
           'txCount': txSnap.docs.length,
           'totalIncome': totalIncome,
           'totalExpense': totalExpense,
@@ -111,6 +113,51 @@ class CloudSyncService {
       debugPrint('CloudSync fetchAllUsersSummary error: $e');
     }
     return result;
+  }
+
+  /// Admin khóa hoặc mở khóa tài khoản người dùng
+  Future<void> adminToggleUserLock(String username, bool isLocked) async {
+    if (username == 'admin') return;
+    try {
+      await _db.collection('users').doc(username).set({
+        'isLocked': isLocked,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('CloudSync adminToggleUserLock error: $e');
+    }
+  }
+
+  /// Kiểm tra tài khoản có đang bị Admin khóa hay không
+  Future<bool> isUserLocked(String username) async {
+    if (username == 'admin') return false;
+    try {
+      final doc = await _db.collection('users').doc(username).get();
+      if (doc.exists && doc.data() != null) {
+        return doc.data()!['isLocked'] == true;
+      }
+    } catch (e) {
+      debugPrint('CloudSync isUserLocked error: $e');
+    }
+    return false;
+  }
+
+  /// Admin lấy danh sách giao dịch chi tiết của một tài khoản
+  Future<List<TransactionModel>> fetchUserTransactions(String username) async {
+    try {
+      final snap = await _db
+          .collection('users')
+          .doc(username)
+          .collection('transactions')
+          .orderBy('date', descending: true)
+          .get();
+      return snap.docs
+          .map((doc) => TransactionModel.fromMap(doc.id, doc.data()))
+          .toList();
+    } catch (e) {
+      debugPrint('CloudSync fetchUserTransactions error: $e');
+      return [];
+    }
   }
 
   /// Admin đặt lại mật khẩu cho bất kỳ tài khoản nào

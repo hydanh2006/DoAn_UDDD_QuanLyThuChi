@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 
 class AdminPanelPage extends StatefulWidget {
   const AdminPanelPage({super.key});
@@ -210,6 +211,132 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
     );
   }
 
+  Future<void> _toggleLockUser(String username, bool currentlyLocked) async {
+    await CloudSyncService().adminToggleUserLock(username, !currentlyLocked);
+    await _loadUsers();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            !currentlyLocked
+                ? 'Đã tạm khóa tài khoản "$username".'
+                : 'Đã mở khóa tài khoản "$username".',
+          ),
+          backgroundColor: !currentlyLocked ? Colors.orange : Colors.green,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _showUserTransactionsDialog(String username) {
+    final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 520,
+          constraints: const BoxConstraints(maxHeight: 560),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Giao dịch của "$username"',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.txtPrimary(context),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const Divider(),
+              Expanded(
+                child: FutureBuilder<List<TransactionModel>>(
+                  future: CloudSyncService().fetchUserTransactions(username),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final txs = snapshot.data ?? [];
+                    if (txs.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'Tài khoản này chưa có giao dịch nào.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      itemCount: txs.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, i) {
+                        final tx = txs[i];
+                        final dateStr =
+                            DateFormat('dd/MM/yyyy').format(tx.date);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: tx.categoryColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              tx.categoryIcon,
+                              color: tx.categoryColor,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(
+                            tx.title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.txtPrimary(context),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '$dateStr • ${tx.categoryDisplayName}${tx.walletName != null ? ' • ${tx.walletName}' : ''}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          trailing: Text(
+                            '${tx.isIncome ? '+' : '-'} ${formatCurrency.format(tx.amount)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: tx.isIncome
+                                  ? AppColors.income
+                                  : AppColors.expense,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
@@ -405,6 +532,7 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                     final u = _users[index];
                     final username = u['username'] as String;
                     final isRootAdmin = username == 'admin';
+                    final isLocked = u['isLocked'] == true;
                     final txCount = (u['txCount'] as int?) ?? 0;
                     final income = (u['totalIncome'] as double?) ?? 0.0;
                     final expense = (u['totalExpense'] as double?) ?? 0.0;
@@ -484,6 +612,29 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                                             ),
                                           ),
                                         ),
+                                        if (isLocked) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.red
+                                                  .withValues(alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: const Text(
+                                              'ĐANG KHÓA',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 2),
@@ -500,9 +651,22 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _showUserTransactionsDialog(username),
+                                icon: const Icon(Icons.receipt_long_outlined,
+                                    size: 16),
+                                label: const Text('Xem giao dịch'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.teal,
+                                  side: const BorderSide(color: Colors.teal),
+                                ),
+                              ),
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     _showResetPasswordDialog(username),
@@ -514,7 +678,28 @@ class _AdminPanelPageState extends State<AdminPanelPage> {
                                 ),
                               ),
                               if (!isRootAdmin) ...[
-                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _toggleLockUser(username, isLocked),
+                                  icon: Icon(
+                                    isLocked
+                                        ? Icons.lock_open
+                                        : Icons.lock_outline,
+                                    size: 16,
+                                  ),
+                                  label:
+                                      Text(isLocked ? 'Mở khóa' : 'Khóa TK'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: isLocked
+                                        ? Colors.green
+                                        : Colors.orange.shade700,
+                                    side: BorderSide(
+                                      color: isLocked
+                                          ? Colors.green
+                                          : Colors.orange.shade700,
+                                    ),
+                                  ),
+                                ),
                                 OutlinedButton.icon(
                                   onPressed: () =>
                                       _confirmDeleteUser(username),
