@@ -17,7 +17,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: ValueListenableBuilder<List<NotificationModel>>(
         valueListenable: _store.notificationsNotifier,
         builder: (context, allNotifications, _) {

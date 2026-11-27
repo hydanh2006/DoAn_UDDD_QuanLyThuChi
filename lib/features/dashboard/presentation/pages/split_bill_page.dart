@@ -76,7 +76,7 @@ class _SplitBillPageState extends State<SplitBillPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(

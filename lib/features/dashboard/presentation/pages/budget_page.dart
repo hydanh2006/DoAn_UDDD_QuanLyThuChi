@@ -84,7 +84,7 @@ class _BudgetPageState extends State<BudgetPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: ValueListenableBuilder<List<BudgetModel>>(
         valueListenable: _budgetService.budgetsNotifier,
         builder: (context, budgets, _) {

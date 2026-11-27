@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/theme_service.dart';
 
 class AppColors {
   static const Color background = Color(0xFFF8F9FA); // Nền xám nhạt
@@ -19,6 +20,9 @@ class AppColors {
 
   static Color bg(BuildContext context) =>
       isDark(context) ? darkBackground : background;
+
+  static Color scaffoldBg(BuildContext context) =>
+      ThemeService().hasBackgroundImage ? Colors.transparent : bg(context);
 
   static Color card(BuildContext context) =>
       isDark(context) ? darkCard : Colors.white;

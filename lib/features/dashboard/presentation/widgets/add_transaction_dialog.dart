@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/core/services/category_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/models/wallet_model.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/wallet_service.dart';
 import 'package:doan_appqlthuchi/core/services/bill_scanner_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -28,6 +30,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   late CategoryType selectedCategory;
   List<CategoryItem> _userCategories = [];
   CategoryItem? _selectedCustomCategory;
+  List<WalletModel> _userWallets = [];
+  WalletModel? _selectedWallet;
   String selectedPayment = 'Tiền mặt';
   String? _attachedImagePath; // Ảnh đính kèm giao dịch
 
@@ -52,6 +56,29 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       selectedCategory = CategoryType.Food;
     }
     _loadUserCategories();
+    _loadUserWallets();
+  }
+
+  Future<void> _loadUserWallets() async {
+    if (WalletService().wallets.isEmpty) {
+      await WalletService().loadWallets();
+    }
+    final wallets = WalletService().wallets;
+    if (!mounted) return;
+    setState(() {
+      _userWallets = wallets;
+      if (wallets.isNotEmpty) {
+        final editWalletId = widget.transactionToEdit?.walletId;
+        if (editWalletId != null) {
+          _selectedWallet = wallets.firstWhere(
+            (w) => w.id == editWalletId,
+            orElse: () => wallets.first,
+          );
+        } else {
+          _selectedWallet = wallets.first;
+        }
+      }
+    });
   }
 
   Future<void> _loadUserCategories() async {
@@ -623,37 +650,71 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                       ),
               ),
               const SizedBox(height: 24),
-              // Phương thức thanh toán
+              // Ví thanh toán (liên kết trừ/cộng trực tiếp số dư ví)
               const Text(
-                'Phương thức thanh toán',
+                'Ví / Tài khoản thanh toán',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: payments.map((method) {
-                  final isSelected = selectedPayment == method;
-                  return ChoiceChip(
-                    avatar: Icon(
-                      Icons.payment,
-                      size: 16,
-                      color: isSelected ? Colors.white : AppColors.primary,
-                    ),
-                    label: Text(method),
-                    selected: isSelected,
-                    selectedColor: AppColors.primary,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
-                    onSelected: (selected) {
-                      setState(() => selectedPayment = method);
-                    },
-                  );
-                }).toList(),
+                children: _userWallets.isNotEmpty
+                    ? _userWallets.map((wallet) {
+                        final isSelected = _selectedWallet?.id == wallet.id;
+                        final walletColor = Color(wallet.colorValue);
+                        IconData walletIcon = Icons.account_balance_wallet;
+                        if (wallet.type == 'Ngân hàng') {
+                          walletIcon = Icons.account_balance;
+                        } else if (wallet.type == 'Ví điện tử') {
+                          walletIcon = Icons.phone_android;
+                        }
+                        return ChoiceChip(
+                          avatar: Icon(
+                            walletIcon,
+                            size: 16,
+                            color: isSelected ? Colors.white : walletColor,
+                          ),
+                          label: Text(wallet.name),
+                          selected: isSelected,
+                          selectedColor: walletColor,
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.txtPrimary(context),
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          onSelected: (_) {
+                            setState(() => _selectedWallet = wallet);
+                          },
+                        );
+                      }).toList()
+                    : payments.map((method) {
+                        final isSelected = selectedPayment == method;
+                        return ChoiceChip(
+                          avatar: Icon(
+                            Icons.payment,
+                            size: 16,
+                            color: isSelected ? Colors.white : AppColors.primary,
+                          ),
+                          label: Text(method),
+                          selected: isSelected,
+                          selectedColor: AppColors.primary,
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.txtPrimary(context),
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          onSelected: (selected) {
+                            setState(() => selectedPayment = method);
+                          },
+                        );
+                      }).toList(),
               ),
               const SizedBox(height: 24),
               // Nút Lưu / Cập nhật
@@ -696,6 +757,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                               _selectedCustomCategory?.icon.codePoint,
                           customCategoryColorValue:
                               _selectedCustomCategory?.color.toARGB32(),
+                          walletId: _selectedWallet?.id,
+                          walletName: _selectedWallet?.name,
                         );
 
                         Navigator.of(context).pop(resultTransaction);

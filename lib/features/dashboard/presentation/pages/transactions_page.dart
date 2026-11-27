@@ -86,7 +86,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: StreamBuilder<List<TransactionModel>>(
         stream: _txService.getTransactionsStream(),
         builder: (context, snapshot) {

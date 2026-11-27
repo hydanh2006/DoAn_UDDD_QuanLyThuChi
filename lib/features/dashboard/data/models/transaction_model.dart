@@ -14,6 +14,8 @@ class TransactionModel {
   String? customCategoryName; // Tên danh mục cá nhân từ Hồ sơ
   int? customCategoryIconCode;
   int? customCategoryColorValue;
+  String? walletId; // ID ví thanh toán liên kết
+  String? walletName; // Tên ví thanh toán liên kết
 
   TransactionModel({
     required this.id,
@@ -26,6 +28,8 @@ class TransactionModel {
     this.customCategoryName,
     this.customCategoryIconCode,
     this.customCategoryColorValue,
+    this.walletId,
+    this.walletName,
   });
 
   // Chuyển đổi thành Map để lưu lên Firestore
@@ -40,6 +44,8 @@ class TransactionModel {
       'customCategoryName': customCategoryName,
       'customCategoryIconCode': customCategoryIconCode,
       'customCategoryColorValue': customCategoryColorValue,
+      'walletId': walletId,
+      'walletName': walletName,
     };
   }
 
@@ -59,6 +65,8 @@ class TransactionModel {
       customCategoryName: map['customCategoryName'],
       customCategoryIconCode: map['customCategoryIconCode'],
       customCategoryColorValue: map['customCategoryColorValue'],
+      walletId: map['walletId'],
+      walletName: map['walletName'],
     );
   }
 

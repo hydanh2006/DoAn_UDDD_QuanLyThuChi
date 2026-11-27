@@ -280,7 +280,7 @@ class _SavingsPageState extends State<SavingsPage> {
         : 0.0;
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
@@ -580,7 +580,7 @@ class _SavingsPageState extends State<SavingsPage> {
     String endDateStr = DateFormat('dd/MM/yyyy').format(goal.endDate);
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(

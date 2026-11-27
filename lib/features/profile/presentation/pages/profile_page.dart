@@ -299,7 +299,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
         return Scaffold(
           key: _scaffoldKey,
-          backgroundColor: AppColors.bg(context),
+          backgroundColor: AppColors.scaffoldBg(context),
           drawer: isMobile
               ? const Drawer(child: Center(child: Text("Menu Điều Hướng")))
               : null,
@@ -492,9 +492,172 @@ class _ProfilePageState extends State<ProfilePage> {
               );
             },
           ),
+          const Divider(height: 24),
+          ValueListenableBuilder<String?>(
+            valueListenable: ThemeService().backgroundImageNotifier,
+            builder: (context, bgPath, _) {
+              final hasBg = bgPath != null &&
+                  bgPath.isNotEmpty &&
+                  File(bgPath).existsSync();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.wallpaper_outlined,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "Hình nền chung của ứng dụng",
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.txtPrimary(context),
+                              ),
+                            ),
+                            Text(
+                              hasBg
+                                  ? "Đang sử dụng ảnh nền tùy chỉnh"
+                                  : "Mặc định (nền đơn sắc)",
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (hasBg) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.file(
+                        File(bgPath),
+                        height: 110,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickAppBackground,
+                          icon: const Icon(Icons.add_photo_alternate_outlined,
+                              size: 18),
+                          label: Text(hasBg ? "Đổi ảnh nền" : "Chọn ảnh nền"),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: BorderSide(color: AppColors.primary),
+                          ),
+                        ),
+                      ),
+                      if (hasBg) ...[
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await ThemeService().setBackgroundImage(null);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Đã xóa ảnh nền ứng dụng'),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.delete_outline,
+                              size: 18, color: Colors.redAccent),
+                          label: const Text(
+                            "Xóa",
+                            style: TextStyle(color: Colors.redAccent),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Colors.redAccent),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _pickAppBackground() async {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Chọn ảnh nền từ thư viện'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveAppBackgroundFromSource(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Chụp ảnh nền mới'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveAppBackgroundFromSource(ImageSource.camera);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveAppBackgroundFromSource(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      final dir = await getApplicationDocumentsDirectory();
+      final username = UserSessionService().currentUsername;
+      final savedPath =
+          '${dir.path}/app_bg_${username}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(picked.path).copy(savedPath);
+
+      await ThemeService().setBackgroundImage(savedPath);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã cập nhật hình nền chung của ứng dụng'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể chọn ảnh nền: $e')),
+        );
+      }
+    }
   }
 
   Widget _buildInfoForm() {

@@ -258,7 +258,7 @@ class _WalletsPageState extends State<WalletsPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: ValueListenableBuilder<List<WalletModel>>(
         valueListenable: _walletService.walletsNotifier,
         builder: (context, wallets, _) {

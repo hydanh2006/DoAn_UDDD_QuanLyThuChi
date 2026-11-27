@@ -104,7 +104,7 @@ class _ReminderPageState extends State<ReminderPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg(context),
+      backgroundColor: AppColors.scaffoldBg(context),
       body: ValueListenableBuilder<List<ReminderModel>>(
         valueListenable: _reminderService.remindersNotifier,
         builder: (context, reminders, _) {

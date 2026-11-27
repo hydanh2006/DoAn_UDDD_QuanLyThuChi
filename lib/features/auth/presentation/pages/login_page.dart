@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
+import 'package:doan_appqlthuchi/core/services/theme_service.dart';
+import 'package:doan_appqlthuchi/core/services/category_service.dart';
 import 'package:doan_appqlthuchi/features/reminder/data/services/reminder_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/budget_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/wallet_service.dart';
@@ -45,6 +47,8 @@ class _LoginPageState extends State<LoginPage> {
       await ReminderService().loadReminders();
       await BudgetService().loadBudgets();
       await WalletService().loadWallets();
+      await CategoryService().loadCategories();
+      await ThemeService().loadTheme();
 
       setState(() {
         _hasError = false;

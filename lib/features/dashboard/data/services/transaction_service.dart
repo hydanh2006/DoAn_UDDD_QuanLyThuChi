@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import '../models/transaction_model.dart';
 import 'budget_service.dart';
+import 'wallet_service.dart';
 
 class TransactionService {
   // Mỗi tài khoản lưu trữ giao dịch ở một subcollection riêng biệt trên Firestore
@@ -28,9 +29,19 @@ class TransactionService {
     });
   }
 
-  // Thêm giao dịch mới vào Firestore và tự động kiểm tra cảnh báo ngân sách
+  // Thêm giao dịch mới vào Firestore, cập nhật số dư ví và kiểm tra ngân sách
   Future<void> addTransaction(TransactionModel transaction) async {
     await _collection.add(transaction.toMap());
+
+    // Tự động cộng/trừ số dư ví tương ứng
+    if (transaction.walletId != null && transaction.walletId!.isNotEmpty) {
+      final delta =
+          transaction.isIncome ? transaction.amount : -transaction.amount;
+      await WalletService().adjustBalance(
+        walletId: transaction.walletId!,
+        delta: delta,
+      );
+    }
 
     // Nếu là khoản chi tiêu, tự động kiểm tra vượt hạn mức ngân sách
     if (!transaction.isIncome) {
@@ -56,13 +67,53 @@ class TransactionService {
     }
   }
 
-  // Cập nhật giao dịch trên Firestore
+  // Cập nhật giao dịch trên Firestore và đồng bộ lại số dư ví
   Future<void> updateTransaction(TransactionModel transaction) async {
-    await _collection.doc(transaction.id).update(transaction.toMap());
+    final docRef = _collection.doc(transaction.id);
+    final oldSnap = await docRef.get();
+    if (oldSnap.exists) {
+      final oldTx = TransactionModel.fromMap(
+        oldSnap.id,
+        oldSnap.data() as Map<String, dynamic>,
+      );
+      if (oldTx.walletId != null && oldTx.walletId!.isNotEmpty) {
+        final revertDelta = oldTx.isIncome ? -oldTx.amount : oldTx.amount;
+        await WalletService().adjustBalance(
+          walletId: oldTx.walletId!,
+          delta: revertDelta,
+        );
+      }
+    }
+
+    await docRef.update(transaction.toMap());
+
+    if (transaction.walletId != null && transaction.walletId!.isNotEmpty) {
+      final applyDelta =
+          transaction.isIncome ? transaction.amount : -transaction.amount;
+      await WalletService().adjustBalance(
+        walletId: transaction.walletId!,
+        delta: applyDelta,
+      );
+    }
   }
 
-  // Xóa giao dịch khỏi Firestore
+  // Xóa giao dịch khỏi Firestore và hoàn tác số dư ví
   Future<void> deleteTransaction(String id) async {
-    await _collection.doc(id).delete();
+    final docRef = _collection.doc(id);
+    final snap = await docRef.get();
+    if (snap.exists) {
+      final tx = TransactionModel.fromMap(
+        snap.id,
+        snap.data() as Map<String, dynamic>,
+      );
+      if (tx.walletId != null && tx.walletId!.isNotEmpty) {
+        final revertDelta = tx.isIncome ? -tx.amount : tx.amount;
+        await WalletService().adjustBalance(
+          walletId: tx.walletId!,
+          delta: revertDelta,
+        );
+      }
+    }
+    await docRef.delete();
   }
 }

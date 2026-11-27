@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/services/theme_service.dart';
 import 'dashboard_page.dart';
 
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/transactions_page.dart';
@@ -184,84 +186,111 @@ class _MainLayoutState extends State<MainLayout> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth >= 800;
 
-    return Scaffold(
-      backgroundColor: AppColors.bg(context),
-      appBar: isDesktop
-          ? null
-          : AppBar(
-              backgroundColor: AppColors.card(context),
-              elevation: 0,
-              iconTheme: IconThemeData(color: AppColors.txtPrimary(context)),
-              title: Text(
-                'Moni',
-                style: TextStyle(
-                  color: AppColors.txtPrimary(context),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              actions: [
-                IconButton(
-                  icon: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      const Icon(Icons.notifications_none_outlined),
-                      ValueListenableBuilder<List<NotificationModel>>(
-                        valueListenable:
-                            NotificationStore().notificationsNotifier,
-                        builder: (context, notifs, _) {
-                          final unreadCount =
-                              notifs.where((n) => !n.isRead).length;
-                          if (unreadCount == 0) return const SizedBox.shrink();
-                          return Positioned(
-                            right: -2,
-                            top: -2,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              constraints: const BoxConstraints(
-                                minWidth: 16,
-                                minHeight: 16,
-                              ),
-                              child: Text(
-                                unreadCount > 9 ? '9+' : '$unreadCount',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  onPressed: () => _onMenuTapped(3),
-                ),
-              ],
-            ),
-      drawer: isDesktop ? null : Drawer(child: _buildMenuContent()),
+    return ValueListenableBuilder<String?>(
+      valueListenable: ThemeService().backgroundImageNotifier,
+      builder: (context, bgPath, _) {
+        final hasBg = bgPath != null &&
+            bgPath.isNotEmpty &&
+            File(bgPath).existsSync();
 
-      body: Row(
-        children: [
-          if (isDesktop)
-            Row(
-              children: [
-                _buildMenuContent(),
-                const VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: Colors.black12,
+        final scaffold = Scaffold(
+          backgroundColor: hasBg ? Colors.transparent : AppColors.bg(context),
+          appBar: isDesktop
+              ? null
+              : AppBar(
+                  backgroundColor: AppColors.card(context),
+                  elevation: 0,
+                  iconTheme: IconThemeData(color: AppColors.txtPrimary(context)),
+                  title: Text(
+                    'Moni',
+                    style: TextStyle(
+                      color: AppColors.txtPrimary(context),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  actions: [
+                    IconButton(
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(Icons.notifications_none_outlined),
+                          ValueListenableBuilder<List<NotificationModel>>(
+                            valueListenable:
+                                NotificationStore().notificationsNotifier,
+                            builder: (context, notifs, _) {
+                              final unreadCount =
+                                  notifs.where((n) => !n.isRead).length;
+                              if (unreadCount == 0) {
+                                return const SizedBox.shrink();
+                              }
+                              return Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.red,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 16,
+                                    minHeight: 16,
+                                  ),
+                                  child: Text(
+                                    unreadCount > 9 ? '9+' : '$unreadCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      onPressed: () => _onMenuTapped(3),
+                    ),
+                  ],
                 ),
-              ],
+          drawer: isDesktop ? null : Drawer(child: _buildMenuContent()),
+          body: Row(
+            children: [
+              if (isDesktop)
+                Row(
+                  children: [
+                    _buildMenuContent(),
+                    const VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: Colors.black12,
+                    ),
+                  ],
+                ),
+              Expanded(child: _screens[_selectedIndex]),
+            ],
+          ),
+        );
+
+        if (!hasBg) return scaffold;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.file(
+              File(bgPath),
+              fit: BoxFit.cover,
             ),
-          Expanded(child: _screens[_selectedIndex]),
-        ],
-      ),
+            Container(
+              color: (AppColors.isDark(context) ? Colors.black : Colors.white)
+                  .withValues(alpha: 0.45),
+            ),
+            scaffold,
+          ],
+        );
+      },
     );
   }
 }

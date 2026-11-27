@@ -107,6 +107,24 @@ class WalletService {
     return true;
   }
 
+  /// Cộng hoặc trừ trực tiếp số dư ví khi phát sinh/sửa/xóa giao dịch thu chi
+  Future<void> adjustBalance({
+    required String walletId,
+    required double delta,
+  }) async {
+    if (delta == 0) return;
+    if (walletsNotifier.value.isEmpty) {
+      await loadWallets();
+    }
+    final list = List<WalletModel>.from(walletsNotifier.value);
+    final idx = list.indexWhere((w) => w.id == walletId);
+    if (idx == -1) return;
+
+    list[idx] = list[idx].copyWith(balance: list[idx].balance + delta);
+    walletsNotifier.value = list;
+    await _saveToPrefs();
+  }
+
   Future<void> _saveToPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();

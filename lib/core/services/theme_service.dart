@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_colors.dart';
+import 'user_session_service.dart';
 
 class ThemeService {
   static final ThemeService _instance = ThemeService._internal();
@@ -12,14 +14,35 @@ class ThemeService {
   static const String _themeKey = 'app_is_dark_mode';
   final ValueNotifier<ThemeMode> themeModeNotifier =
       ValueNotifier<ThemeMode>(ThemeMode.light);
+  final ValueNotifier<String?> backgroundImageNotifier =
+      ValueNotifier<String?>(null);
 
   bool get isDarkMode => themeModeNotifier.value == ThemeMode.dark;
+  bool get hasBackgroundImage {
+    final path = backgroundImageNotifier.value;
+    return path != null && path.isNotEmpty && File(path).existsSync();
+  }
 
   Future<void> loadTheme() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final isDark = prefs.getBool(_themeKey) ?? false;
       themeModeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
+      final bgKey = UserSessionService().userKey('app_bg_image');
+      backgroundImageNotifier.value = prefs.getString(bgKey);
+    } catch (_) {}
+  }
+
+  Future<void> setBackgroundImage(String? path) async {
+    backgroundImageNotifier.value = path;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final bgKey = UserSessionService().userKey('app_bg_image');
+      if (path == null || path.isEmpty) {
+        await prefs.remove(bgKey);
+      } else {
+        await prefs.setString(bgKey, path);
+      }
     } catch (_) {}
   }
 
