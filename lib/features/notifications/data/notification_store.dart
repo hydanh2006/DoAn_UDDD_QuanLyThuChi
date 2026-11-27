@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/services/notification_service.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'notification_model.dart';
 
 class NotificationStore {
@@ -11,7 +12,7 @@ class NotificationStore {
     loadNotifications();
   }
 
-  static const String _storageKey = 'app_notifications_list';
+  String get _storageKey => UserSessionService().userKey('app_notifications_list');
   final ValueNotifier<List<NotificationModel>> notificationsNotifier =
       ValueNotifier<List<NotificationModel>>([]);
 

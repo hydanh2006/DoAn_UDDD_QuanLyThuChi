@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 
 class ScannedBillResult {
@@ -9,6 +12,7 @@ class ScannedBillResult {
   final DateTime date;
   final CategoryType category;
   final String rawText;
+  final String? imagePath;
 
   ScannedBillResult({
     required this.title,
@@ -16,6 +20,7 @@ class ScannedBillResult {
     required this.date,
     required this.category,
     required this.rawText,
+    this.imagePath,
   });
 }
 
@@ -46,12 +51,29 @@ class BillScannerService {
 
       if (image == null) return null;
 
+      // Lưu ảnh hóa đơn vào bộ nhớ ứng dụng để đính kèm luôn vào giao dịch
+      String? savedImagePath;
+      try {
+        final appDir = await getApplicationDocumentsDirectory();
+        final imgDir = Directory('${appDir.path}/transaction_images');
+        if (!await imgDir.exists()) {
+          await imgDir.create(recursive: true);
+        }
+        final fileName =
+            'bill_${DateTime.now().millisecondsSinceEpoch}${p.extension(image.path)}';
+        final savedFile =
+            await File(image.path).copy('${imgDir.path}/$fileName');
+        savedImagePath = savedFile.path;
+      } catch (e) {
+        savedImagePath = image.path;
+      }
+
       final inputImage = InputImage.fromFilePath(image.path);
       final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
       try {
         final RecognizedText recognizedText =
             await textRecognizer.processImage(inputImage);
-        return _parseBillText(recognizedText.text);
+        return _parseBillText(recognizedText.text, imagePath: savedImagePath);
       } finally {
         await textRecognizer.close();
       }
@@ -62,7 +84,7 @@ class BillScannerService {
   }
 
   /// Thuật toán bóc tách thông tin từ text thô của hóa đơn
-  ScannedBillResult _parseBillText(String fullText) {
+  ScannedBillResult _parseBillText(String fullText, {String? imagePath}) {
     final lines = fullText
         .split('\n')
         .map((l) => l.trim())
@@ -183,6 +205,7 @@ class BillScannerService {
       date: date,
       category: category,
       rawText: fullText,
+      imagePath: imagePath,
     );
   }
 

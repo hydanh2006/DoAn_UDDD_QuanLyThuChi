@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_goal_dialog.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/deposit_dialog.dart';
 
@@ -14,6 +20,19 @@ class SavingDepositModel {
     required this.date,
     required this.note,
   });
+
+  Map<String, dynamic> toMap() => {
+        'amount': amount,
+        'date': date.millisecondsSinceEpoch,
+        'note': note,
+      };
+
+  factory SavingDepositModel.fromMap(Map<String, dynamic> map) =>
+      SavingDepositModel(
+        amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+        date: DateTime.fromMillisecondsSinceEpoch(map['date'] ?? 0),
+        note: map['note'] ?? '',
+      );
 }
 
 class SavingGoalModel {
@@ -24,6 +43,7 @@ class SavingGoalModel {
   final DateTime endDate;
   double currentAmount;
   List<SavingDepositModel> history;
+  String? imagePath; // Ảnh bìa mục tiêu tiết kiệm
 
   SavingGoalModel({
     required this.id,
@@ -33,7 +53,33 @@ class SavingGoalModel {
     required this.endDate,
     this.currentAmount = 0.0,
     List<SavingDepositModel>? history,
+    this.imagePath,
   }) : history = history ?? [];
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'targetAmount': targetAmount,
+        'period': period,
+        'endDate': endDate.millisecondsSinceEpoch,
+        'currentAmount': currentAmount,
+        'history': history.map((h) => h.toMap()).toList(),
+        'imagePath': imagePath,
+      };
+
+  factory SavingGoalModel.fromMap(Map<String, dynamic> map) => SavingGoalModel(
+        id: map['id'] ?? '',
+        title: map['title'] ?? '',
+        targetAmount: (map['targetAmount'] as num?)?.toDouble() ?? 0.0,
+        period: map['period'] ?? 'Hàng tháng',
+        endDate: DateTime.fromMillisecondsSinceEpoch(map['endDate'] ?? 0),
+        currentAmount: (map['currentAmount'] as num?)?.toDouble() ?? 0.0,
+        history: (map['history'] as List<dynamic>?)
+                ?.map((h) => SavingDepositModel.fromMap(h as Map<String, dynamic>))
+                .toList() ??
+            [],
+        imagePath: map['imagePath'],
+      );
 }
 
 class SavingsPage extends StatefulWidget {
@@ -44,40 +90,124 @@ class SavingsPage extends StatefulWidget {
 }
 
 class _SavingsPageState extends State<SavingsPage> {
-  final List<SavingGoalModel> _goals = [
-    SavingGoalModel(
-      id: '1',
-      title: 'dien thoai',
-      targetAmount: 17000000,
-      period: 'Hàng tháng',
-      endDate: DateTime(2027, 1, 30),
-      currentAmount: 500000,
-      history: [
-        SavingDepositModel(
-          amount: 500000,
-          date: DateTime(2026, 10, 8),
-          note: 'Nạp lần đầu',
-        ),
-      ],
-    ),
-    SavingGoalModel(
-      id: '2',
-      title: 'xe máy',
-      targetAmount: 1000000,
-      period: 'Hàng tháng',
-      endDate: DateTime(2027, 1, 15),
-      currentAmount: 200000,
-      history: [
-        SavingDepositModel(
-          amount: 200000,
-          date: DateTime(2026, 10, 8),
-          note: 'Nạp lần đầu',
-        ),
-      ],
-    ),
-  ];
-
+  List<SavingGoalModel> _goals = [];
   SavingGoalModel? _selectedGoalDetail;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGoals();
+  }
+
+  Future<void> _loadGoals() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = UserSessionService().userKey('app_goals');
+    final raw = prefs.getString(key);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final List<dynamic> decoded = jsonDecode(raw);
+        if (mounted) {
+          setState(() {
+            _goals = decoded
+                .map((e) => SavingGoalModel.fromMap(e as Map<String, dynamic>))
+                .toList();
+          });
+        }
+      } catch (_) {}
+    } else if (mounted) {
+      setState(() {
+        _goals = [];
+      });
+    }
+  }
+
+  Future<void> _saveGoals() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = UserSessionService().userKey('app_goals');
+    final encoded = jsonEncode(_goals.map((g) => g.toMap()).toList());
+    await prefs.setString(key, encoded);
+  }
+
+  Future<void> _changeGoalCoverImage(SavingGoalModel goal) async {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Chọn ảnh từ thư viện'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndSaveCoverImage(goal, ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Chụp ảnh mới'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndSaveCoverImage(goal, ImageSource.camera);
+              },
+            ),
+            if (goal.imagePath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text(
+                  'Xóa ảnh bìa',
+                  style: TextStyle(color: Colors.red),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() {
+                    goal.imagePath = null;
+                  });
+                  _saveGoals();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndSaveCoverImage(
+    SavingGoalModel goal,
+    ImageSource source,
+  ) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      final dir = await getApplicationDocumentsDirectory();
+      final goalDir = Directory('${dir.path}/goal_images');
+      if (!await goalDir.exists()) {
+        await goalDir.create(recursive: true);
+      }
+      final savedPath =
+          '${goalDir.path}/goal_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(picked.path).copy(savedPath);
+
+      if (mounted) {
+        setState(() {
+          goal.imagePath = savedPath;
+        });
+        _saveGoals();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể chọn ảnh: $e')),
+        );
+      }
+    }
+  }
 
   void _showAddGoalDialog() {
     showDialog(
@@ -88,6 +218,7 @@ class _SavingsPageState extends State<SavingsPage> {
         setState(() {
           _goals.insert(0, newGoal);
         });
+        _saveGoals();
       }
     });
   }
@@ -111,6 +242,7 @@ class _SavingsPageState extends State<SavingsPage> {
             ),
           );
         });
+        _saveGoals();
       }
     });
   }
@@ -128,6 +260,7 @@ class _SavingsPageState extends State<SavingsPage> {
             _selectedGoalDetail = updatedGoal;
           }
         });
+        _saveGoals();
       }
     });
   }
@@ -147,7 +280,7 @@ class _SavingsPageState extends State<SavingsPage> {
         : 0.0;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
@@ -157,7 +290,7 @@ class _SavingsPageState extends State<SavingsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -166,11 +299,11 @@ class _SavingsPageState extends State<SavingsPage> {
                         style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: AppColors.txtPrimary(context),
                         ),
                       ),
-                      SizedBox(height: 8),
-                      Text(
+                      const SizedBox(height: 8),
+                      const Text(
                         'Theo dõi tiến độ các mục tiêu tiết kiệm của bạn.',
                         style: TextStyle(
                           fontSize: 16,
@@ -200,9 +333,9 @@ class _SavingsPageState extends State<SavingsPage> {
             Container(
               padding: const EdgeInsets.all(24.0),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,110 +409,161 @@ class _SavingsPageState extends State<SavingsPage> {
               ),
             ),
             const SizedBox(height: 32),
-            const Text(
+            Text(
               'Mục tiêu của bạn',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: AppColors.txtPrimary(context),
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 24,
-              runSpacing: 24,
-              children: _goals.map((goal) {
-                double progress = goal.targetAmount > 0
-                    ? (goal.currentAmount / goal.targetAmount).clamp(0.0, 1.0)
-                    : 0.0;
-                String endDateStr = DateFormat('dd/MM/yyyy')
-                    .format(goal.endDate);
+            if (_goals.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.savings_outlined,
+                      size: 48,
+                      color: Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Chưa có mục tiêu tiết kiệm nào',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Wrap(
+                spacing: 24,
+                runSpacing: 24,
+                children: _goals.map((goal) {
+                  double progress = goal.targetAmount > 0
+                      ? (goal.currentAmount / goal.targetAmount).clamp(0.0, 1.0)
+                      : 0.0;
+                  String endDateStr = DateFormat('dd/MM/yyyy')
+                      .format(goal.endDate);
+                  final hasImage = goal.imagePath != null &&
+                      File(goal.imagePath!).existsSync();
 
-                return Container(
-                  width: 380,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        goal.title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 6,
-                        backgroundColor: Colors.grey.shade200,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '${formatCurrency.format(goal.currentAmount)} / ${formatCurrency.format(goal.targetAmount)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                  return Container(
+                    width: 380,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: AppColors.card(context),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border(context)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (hasImage)
+                          SizedBox(
+                            height: 140,
+                            width: double.infinity,
+                            child: Image.file(
+                              File(goal.imagePath!),
+                              fit: BoxFit.cover,
                             ),
                           ),
-                          Text(
-                            '${(progress * 100).toStringAsFixed(0)}%',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Hạn chót $endDateStr • ${goal.period}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 12,
+                        Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                goal.title,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.txtPrimary(context),
+                                ),
                               ),
-                            ),
-                            onPressed: () => _showDepositDialog(goal),
-                            child: const Text('Nạp tiền'),
+                              const SizedBox(height: 12),
+                              LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 6,
+                                backgroundColor: Colors.grey.shade200,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    '${formatCurrency.format(goal.currentAmount)} / ${formatCurrency.format(goal.targetAmount)}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${(progress * 100).toStringAsFixed(0)}%',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Hạn chót $endDateStr • ${goal.period}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              Row(
+                                children: [
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                        vertical: 12,
+                                      ),
+                                    ),
+                                    onPressed: () => _showDepositDialog(goal),
+                                    child: const Text('Nạp tiền'),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => _selectedGoalDetail = goal,
+                                    ),
+                                    child: Text(
+                                      'Chi tiết',
+                                      style: TextStyle(
+                                        color: AppColors.txtPrimary(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _selectedGoalDetail = goal),
-                            child: const Text(
-                              'Chi tiết',
-                              style: TextStyle(color: AppColors.textPrimary),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
           ],
         ),
       ),
@@ -396,7 +580,7 @@ class _SavingsPageState extends State<SavingsPage> {
     String endDateStr = DateFormat('dd/MM/yyyy').format(goal.endDate);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(32.0),
         child: Column(
@@ -405,12 +589,14 @@ class _SavingsPageState extends State<SavingsPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  goal.title,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                Expanded(
+                  child: Text(
+                    goal.title,
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.txtPrimary(context),
+                    ),
                   ),
                 ),
                 TextButton.icon(
@@ -420,13 +606,74 @@ class _SavingsPageState extends State<SavingsPage> {
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => _changeGoalCoverImage(goal),
+              child: Container(
+                height: 180,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: goal.imagePath != null &&
+                        File(goal.imagePath!).existsSync()
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(13),
+                            child: Image.file(
+                              File(goal.imagePath!),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.photo_library_outlined,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 40,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Thêm ảnh bìa cho mục tiêu',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
             const SizedBox(height: 24),
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,9 +712,9 @@ class _SavingsPageState extends State<SavingsPage> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,9 +822,9 @@ class _SavingsPageState extends State<SavingsPage> {
                 OutlinedButton.icon(
                   onPressed: () => _showEditGoalDialog(goal),
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text(
+                  label: Text(
                     'Sửa mục tiêu',
-                    style: TextStyle(color: AppColors.textPrimary),
+                    style: TextStyle(color: AppColors.txtPrimary(context)),
                   ),
                 ),
                 OutlinedButton.icon(
@@ -589,6 +836,7 @@ class _SavingsPageState extends State<SavingsPage> {
                       _goals.removeWhere((g) => g.id == goal.id);
                       _selectedGoalDetail = null;
                     });
+                    _saveGoals();
                   },
                   icon: const Icon(Icons.delete_outline, size: 16),
                   label: const Text('Xóa mục tiêu'),
@@ -603,9 +851,9 @@ class _SavingsPageState extends State<SavingsPage> {
             const SizedBox(height: 16),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: ListView.separated(
                 shrinkWrap: true,

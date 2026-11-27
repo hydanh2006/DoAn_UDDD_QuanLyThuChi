@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
@@ -43,12 +44,49 @@ class _TransactionsPageState extends State<TransactionsPage> {
     }
   }
 
+  void _showFullImage(BuildContext context, String imagePath) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.file(
+                File(imagePath),
+                fit: BoxFit.contain,
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: GestureDetector(
+                onTap: () => Navigator.pop(ctx),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, color: Colors.white, size: 20),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       body: StreamBuilder<List<TransactionModel>>(
         stream: _txService.getTransactionsStream(),
         builder: (context, snapshot) {
@@ -77,17 +115,17 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
                         'Giao dịch',
                         style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: AppColors.txtPrimary(context),
                         ),
                       ),
-                      SizedBox(height: 8),
-                      Text(
+                      const SizedBox(height: 8),
+                      const Text(
                         'Xem, tìm kiếm và quản lý mọi khoản thu chi của bạn.',
                         style: TextStyle(
                           fontSize: 16,
@@ -149,9 +187,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.card(context),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: AppColors.border(context)),
                     ),
                     child: const Row(
                       children: [
@@ -177,9 +215,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
             Container(
               padding: const EdgeInsets.all(16.0),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: Column(
                 children: [
@@ -218,9 +256,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
 
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(12.0),
-                border: Border.all(color: Colors.grey.shade200),
+                border: Border.all(color: AppColors.border(context)),
               ),
               child: filteredTransactions.isEmpty
                   ? const Padding(
@@ -242,100 +280,159 @@ class _TransactionsPageState extends State<TransactionsPage> {
                         final tx = filteredTransactions[index];
                         final dateStr = DateFormat('dd/MM/yyyy')
                             .format(tx.date);
+                        final bool hasImage = tx.imagePath != null &&
+                            File(tx.imagePath!).existsSync();
 
                         return Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16.0,
                             vertical: 12.0,
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Icon giao dịch
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: tx.categoryColor.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(
-                                  tx.categoryIcon,
-                                  color: tx.categoryColor,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tx.title,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow
-                                          .ellipsis, // Cắt bớt nếu quá dài
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '$dateStr • Tiền mặt • ${_getCategoryName(tx.category)}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-
-                              // Số tiền & Loại (Thu/Chi)
-                              Text(
-                                '${tx.isIncome ? '+' : '-'} ${formatCurrency.format(tx.amount)}',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: tx.isIncome
-                                      ? Colors.green
-                                      : Colors.red,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // Nút Sửa & Xóa
                               Row(
-                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  IconButton(
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 20,
-                                      color: Colors.grey,
-                                    ),
-                                    onPressed: () =>
-                                        _openEditTransactionDialog(tx),
+                                  // Icon giao dịch hoặc ảnh thu nhỏ
+                                  GestureDetector(
+                                    onTap: hasImage
+                                        ? () =>
+                                            _showFullImage(context, tx.imagePath!)
+                                        : null,
+                                    child: hasImage
+                                        ? ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            child: Image.file(
+                                              File(tx.imagePath!),
+                                              width: 44,
+                                              height: 44,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          )
+                                        : Container(
+                                            padding: const EdgeInsets.all(10),
+                                            decoration: BoxDecoration(
+                                              color: tx.categoryColor
+                                                  .withOpacity(0.1),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Icon(
+                                              tx.categoryIcon,
+                                              color: tx.categoryColor,
+                                              size: 24,
+                                            ),
+                                          ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  IconButton(
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      size: 20,
-                                      color: Colors.redAccent,
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          tx.title,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.txtPrimary(context),
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                '$dateStr • ${tx.categoryDisplayName}',
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (hasImage) ...[
+                                              const SizedBox(width: 6),
+                                              const Icon(
+                                                Icons.photo_camera_back,
+                                                size: 13,
+                                                color: AppColors.primary,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
                                     ),
-                                    onPressed: () async {
-                                      await _txService.deleteTransaction(tx.id);
-                                    },
+                                  ),
+                                  const SizedBox(width: 10),
+
+                                  // Số tiền & Loại (Thu/Chi)
+                                  Text(
+                                    '${tx.isIncome ? '+' : '-'} ${formatCurrency.format(tx.amount)}',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: tx.isIncome
+                                          ? Colors.green
+                                          : Colors.red,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+
+                                  // Nút Sửa & Xóa
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 20,
+                                          color: Colors.grey,
+                                        ),
+                                        onPressed: () =>
+                                            _openEditTransactionDialog(tx),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      IconButton(
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                        icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 20,
+                                          color: Colors.redAccent,
+                                        ),
+                                        onPressed: () async {
+                                          await _txService
+                                              .deleteTransaction(tx.id);
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
+                              if (hasImage) ...[
+                                const SizedBox(height: 10),
+                                GestureDetector(
+                                  onTap: () =>
+                                      _showFullImage(context, tx.imagePath!),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.file(
+                                      File(tx.imagePath!),
+                                      width: double.infinity,
+                                      height: 120,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         );
@@ -353,23 +450,6 @@ class _TransactionsPageState extends State<TransactionsPage> {
     child: const Icon(Icons.add, color: Colors.white),
   ),
 );
-  }
-
-  String _getCategoryName(CategoryType type) {
-    switch (type) {
-      case CategoryType.Food:
-        return 'Ăn uống';
-      case CategoryType.Rent:
-        return 'Tiền nhà';
-      case CategoryType.Shopping:
-        return 'Mua sắm';
-      case CategoryType.Salary:
-        return 'Lương';
-      case CategoryType.Entertainment:
-        return 'Giải trí';
-      case CategoryType.Other:
-        return 'Khác';
-    }
   }
 
   Widget _buildFilterChip(String title) {

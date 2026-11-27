@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/budget_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/features/notifications/data/notification_store.dart';
@@ -13,7 +14,7 @@ class BudgetService {
     loadBudgets();
   }
 
-  static const String _storageKey = 'app_budgets_list';
+  String get _storageKey => UserSessionService().userKey('app_budgets_list');
   final ValueNotifier<List<BudgetModel>> budgetsNotifier =
       ValueNotifier<List<BudgetModel>>([]);
 

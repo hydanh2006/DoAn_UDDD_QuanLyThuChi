@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'package:doan_appqlthuchi/core/services/notification_service.dart';
 import 'package:doan_appqlthuchi/core/services/theme_service.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/reminder/data/services/reminder_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/budget_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/wallet_service.dart';
@@ -16,15 +16,15 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Khởi tạo hệ thống
+  // Nạp phiên đăng nhập hiện tại trước khi nạp dữ liệu riêng của user
+  final bool isLoggedIn = await UserSessionService().loadSession();
+
+  // Khởi tạo hệ thống theo từng tài khoản
   await NotificationService().init();
   await ReminderService().loadReminders();
   await BudgetService().loadBudgets();
   await WalletService().loadWallets();
   await ThemeService().loadTheme();
-
-  final prefs = await SharedPreferences.getInstance();
-  final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
 
   runApp(MyApp(isLoggedIn: isLoggedIn));
 }

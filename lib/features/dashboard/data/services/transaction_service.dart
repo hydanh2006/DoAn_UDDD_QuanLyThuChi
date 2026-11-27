@@ -1,10 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import '../models/transaction_model.dart';
 import 'budget_service.dart';
 
 class TransactionService {
-  final CollectionReference _collection =
-      FirebaseFirestore.instance.collection('transactions');
+  // Mỗi tài khoản lưu trữ giao dịch ở một subcollection riêng biệt trên Firestore
+  CollectionReference get _collection {
+    final username = UserSessionService().currentUsername;
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(username)
+        .collection('transactions');
+  }
 
   // Lắng nghe danh sách giao dịch Realtime từ Firestore
   Stream<List<TransactionModel>> getTransactionsStream() {

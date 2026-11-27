@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import '../models/wallet_model.dart';
 
 class WalletService {
@@ -10,7 +11,7 @@ class WalletService {
     loadWallets();
   }
 
-  static const String _storageKey = 'app_wallets_list';
+  String get _storageKey => UserSessionService().userKey('app_wallets_list');
   final ValueNotifier<List<WalletModel>> walletsNotifier =
       ValueNotifier<List<WalletModel>>([]);
 

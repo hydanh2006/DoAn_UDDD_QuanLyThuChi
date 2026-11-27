@@ -258,7 +258,7 @@ class _WalletsPageState extends State<WalletsPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       body: ValueListenableBuilder<List<WalletModel>>(
         valueListenable: _walletService.walletsNotifier,
         builder: (context, wallets, _) {
@@ -274,12 +274,12 @@ class _WalletsPageState extends State<WalletsPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Ví tiền & Tài khoản',
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                        color: AppColors.txtPrimary(context),
                       ),
                     ),
                     const SizedBox(height: 4),

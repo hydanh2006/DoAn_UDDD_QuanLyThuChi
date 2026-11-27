@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/services/notification_service.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/notifications/data/notification_store.dart';
 import '../models/reminder_model.dart';
 
@@ -11,7 +12,7 @@ class ReminderService {
   factory ReminderService() => _instance;
   ReminderService._internal();
 
-  static const String _storageKey = 'app_reminders_list';
+  String get _storageKey => UserSessionService().userKey('app_reminders_list');
   final ValueNotifier<List<ReminderModel>> remindersNotifier =
       ValueNotifier<List<ReminderModel>>([]);
 
@@ -42,30 +43,34 @@ class ReminderService {
       debugPrint('Error loading reminders: $e');
     }
 
-    // Dữ liệu mẫu nếu chưa có
-    final defaultList = [
-      ReminderModel(
-        id: '1',
-        title: 'Học phí',
-        amount: 10000000,
-        frequency: 'Một lần',
-        reminderDate: DateTime.now().subtract(const Duration(days: 2)),
-        dueDate: DateTime.now().subtract(const Duration(days: 1)),
-        status: ReminderStatus.overdue,
-      ),
-      ReminderModel(
-        id: '2',
-        title: 'Internet',
-        amount: 200000,
-        frequency: 'Hàng tháng',
-        reminderDate: DateTime.now(),
-        dueDate: DateTime.now().add(const Duration(days: 2)),
-        status: ReminderStatus.pending,
-      ),
-    ];
-    remindersNotifier.value = defaultList;
-    await _saveToPrefs();
-    await checkAndTriggerAlerts();
+    // Dữ liệu mẫu chỉ tạo cho tài khoản mặc định admin lần đầu sử dụng
+    if (UserSessionService().currentUsername == 'admin') {
+      final defaultList = [
+        ReminderModel(
+          id: '1',
+          title: 'Học phí',
+          amount: 10000000,
+          frequency: 'Một lần',
+          reminderDate: DateTime.now().subtract(const Duration(days: 2)),
+          dueDate: DateTime.now().subtract(const Duration(days: 1)),
+          status: ReminderStatus.overdue,
+        ),
+        ReminderModel(
+          id: '2',
+          title: 'Internet',
+          amount: 200000,
+          frequency: 'Hàng tháng',
+          reminderDate: DateTime.now(),
+          dueDate: DateTime.now().add(const Duration(days: 2)),
+          status: ReminderStatus.pending,
+        ),
+      ];
+      remindersNotifier.value = defaultList;
+      await _saveToPrefs();
+      await checkAndTriggerAlerts();
+    } else {
+      remindersNotifier.value = [];
+    }
   }
 
   /// Thêm hoặc cập nhật nhắc nhở + Lên lịch thông báo hệ thống

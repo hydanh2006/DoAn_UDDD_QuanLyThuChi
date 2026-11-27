@@ -54,15 +54,18 @@ class ThemeService {
     return ThemeData(
       brightness: Brightness.dark,
       primaryColor: AppColors.primary,
-      scaffoldBackgroundColor: const Color(0xFF121212),
+      scaffoldBackgroundColor: AppColors.darkBackground,
       fontFamily: 'Inter',
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         brightness: Brightness.dark,
       ),
-      cardColor: const Color(0xFF1E1E1E),
+      cardColor: AppColors.darkCard,
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.darkCard,
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF1E1E1E),
+        backgroundColor: AppColors.darkCard,
         foregroundColor: Colors.white,
         elevation: 0,
       ),

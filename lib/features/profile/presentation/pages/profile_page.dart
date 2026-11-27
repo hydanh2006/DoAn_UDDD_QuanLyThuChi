@@ -1,15 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/category_service.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/auth/presentation/pages/login_page.dart';
 import 'package:doan_appqlthuchi/core/services/theme_service.dart';
-
-class CategoryItem {
-  String name;
-  String type; // 'Thu nhập' hoặc 'Chi phí'
-  IconData icon;
-
-  CategoryItem({required this.name, required this.type, required this.icon});
-}
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({Key? key}) : super(key: key);
@@ -20,6 +18,165 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  String _displayName = "Minh Tân";
+  String _email = "tankg509@gmail.com";
+  String? _avatarPath;
+  String _categoryFilter = 'Tất cả';
+
+  late TextEditingController _nameController;
+  late TextEditingController _emailController;
+  late TextEditingController _phoneController;
+  late TextEditingController _currencyController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: _displayName);
+    _emailController = TextEditingController(text: _email);
+    _phoneController = TextEditingController();
+    _currencyController = TextEditingController(text: "VND");
+    _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _currencyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final session = UserSessionService();
+    final defaultName = session.currentUsername;
+
+    // Nạp danh mục riêng của tài khoản qua CategoryService
+    final loadedCats = await CategoryService().loadCategories();
+
+    if (!mounted) return;
+    setState(() {
+      _displayName =
+          prefs.getString(session.userKey('profile_name')) ?? defaultName;
+      _email = prefs.getString(session.userKey('profile_email')) ??
+          "$defaultName@moni.app";
+      _avatarPath = prefs.getString(session.userKey('profile_avatar'));
+
+      _nameController.text = _displayName;
+      _emailController.text = _email;
+      _phoneController.text =
+          prefs.getString(session.userKey('profile_phone')) ?? "";
+      _currencyController.text =
+          prefs.getString(session.userKey('profile_currency')) ?? "VND";
+      categories = loadedCats;
+    });
+  }
+
+  Future<void> _saveCategories() async {
+    await CategoryService().saveCategories(categories);
+  }
+
+  Future<void> _saveProfileInfo() async {
+    final newName = _nameController.text.trim();
+    final newEmail = _emailController.text.trim();
+    final newPhone = _phoneController.text.trim();
+    final newCurrency = _currencyController.text.trim();
+
+    if (newName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập họ tên hiển thị!')),
+      );
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final session = UserSessionService();
+    await prefs.setString(session.userKey('profile_name'), newName);
+    await prefs.setString(session.userKey('profile_email'), newEmail);
+    await prefs.setString(session.userKey('profile_phone'), newPhone);
+    await prefs.setString(session.userKey('profile_currency'),
+        newCurrency.isEmpty ? 'VND' : newCurrency);
+
+    if (!mounted) return;
+    setState(() {
+      _displayName = newName;
+      _email = newEmail;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Đã lưu thông tin cá nhân thành công!'),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  Future<void> _pickAvatarImage() async {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: const Text('Chụp ảnh mới'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveAvatarFromSource(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: AppColors.primary),
+              title: const Text('Chọn từ Thư viện ảnh'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _saveAvatarFromSource(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveAvatarFromSource(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: source,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+
+      final appDir = await getApplicationDocumentsDirectory();
+      final fileName = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          UserSessionService().userKey('profile_avatar'), savedFile.path);
+
+      if (mounted) {
+        setState(() => _avatarPath = savedFile.path);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã cập nhật ảnh đại diện!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi khi chọn ảnh: $e')),
+        );
+      }
+    }
+  }
 
   List<CategoryItem> categories = [
     CategoryItem(name: 'Ăn uống', type: 'Thu nhập', icon: Icons.restaurant),
@@ -52,6 +209,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ElevatedButton(
             onPressed: () {
               setState(() => categories.removeAt(index));
+              _saveCategories();
               Navigator.pop(ctx);
               ScaffoldMessenger.of(
                 context,
@@ -82,6 +240,7 @@ class _ProfilePageState extends State<ProfilePage> {
             categories.add(result);
           }
         });
+        _saveCategories();
       }
     });
   }
@@ -108,8 +267,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             ElevatedButton(
               onPressed: () async {
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setBool('is_logged_in', false);
+                await UserSessionService().logoutUser();
                 if (context.mounted) {
                   Navigator.of(context).pop();
                   Navigator.pushAndRemoveUntil(
@@ -141,16 +299,16 @@ class _ProfilePageState extends State<ProfilePage> {
 
         return Scaffold(
           key: _scaffoldKey,
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.bg(context),
           drawer: isMobile
               ? const Drawer(child: Center(child: Text("Menu Điều Hướng")))
               : null,
           floatingActionButton: isMobile
               ? FloatingActionButton(
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.card(context),
                   elevation: 4,
                   onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                  child: const Icon(Icons.menu, color: Colors.black87),
+                  child: Icon(Icons.menu, color: AppColors.txtPrimary(context)),
                 )
               : null,
           floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
@@ -214,10 +372,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildProfileCard() {
+    final bool hasAvatar =
+        _avatarPath != null && File(_avatarPath!).existsSync();
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade200),
+        color: AppColors.card(context),
+        border: Border.all(color: AppColors.border(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -227,28 +389,33 @@ class _ProfilePageState extends State<ProfilePage> {
               CircleAvatar(
                 radius: 35,
                 backgroundColor: Colors.blue.shade50,
-                child: Icon(
-                  Icons.person,
-                  size: 40,
-                  color: Colors.blue.shade700,
-                ),
+                backgroundImage:
+                    hasAvatar ? FileImage(File(_avatarPath!)) : null,
+                child: !hasAvatar
+                    ? Icon(
+                        Icons.person,
+                        size: 40,
+                        color: Colors.blue.shade700,
+                      )
+                    : null,
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Minh Tân",
+                    Text(
+                      _displayName,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18,
+                        color: AppColors.txtPrimary(context),
                       ),
                     ),
                     Text(
-                      "tankg509@gmail.com",
+                      _email,
                       style: TextStyle(
-                        color: Colors.grey.shade600,
+                        color: Colors.grey.shade500,
                         fontSize: 14,
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -262,13 +429,13 @@ class _ProfilePageState extends State<ProfilePage> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () {},
+              onPressed: _pickAvatarImage,
               icon: const Icon(Icons.upload_outlined, size: 18),
               label: const Text("Đổi ảnh đại diện"),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.black87,
+                foregroundColor: AppColors.txtPrimary(context),
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                side: BorderSide(color: Colors.grey.shade300),
+                side: BorderSide(color: AppColors.border(context)),
               ),
             ),
           ),
@@ -281,16 +448,20 @@ class _ProfilePageState extends State<ProfilePage> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade200),
+        color: AppColors.card(context),
+        border: Border.all(color: AppColors.border(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             "Cài đặt giao diện",
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: AppColors.txtPrimary(context),
+            ),
           ),
           const SizedBox(height: 16),
           ValueListenableBuilder<ThemeMode>(
@@ -303,9 +474,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   isDark ? Icons.dark_mode : Icons.light_mode,
                   color: isDark ? Colors.amber : Colors.blue,
                 ),
-                title: const Text(
+                title: Text(
                   "Chế độ giao diện Tối (Dark Mode)",
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.txtPrimary(context),
+                  ),
                 ),
                 subtitle: Text(
                   isDark
@@ -328,26 +502,29 @@ class _ProfilePageState extends State<ProfilePage> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade200),
+        color: AppColors.card(context),
+        border: Border.all(color: AppColors.border(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildTextField("Họ tên hiển thị", "Minh Tân"),
+          _buildTextField(
+              "Họ tên hiển thị", "Nhập họ tên", _nameController),
           const SizedBox(height: 16),
-          _buildTextField("Email", "tankg509@gmail.com"),
+          _buildTextField("Email", "Nhập địa chỉ email", _emailController),
           const SizedBox(height: 16),
-          _buildTextField("Số điện thoại", "Ví dụ: 0912345678"),
+          _buildTextField(
+              "Số điện thoại", "Ví dụ: 0912345678", _phoneController),
           const SizedBox(height: 16),
-          _buildTextField("Đơn vị tiền tệ", "VND"),
+          _buildTextField("Đơn vị tiền tệ", "VND", _currencyController),
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: _saveProfileInfo,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue.shade800,
+                backgroundColor: AppColors.primary,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -376,7 +553,7 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Text(
                 "Đổi mật khẩu",
                 style: TextStyle(
-                  color: Colors.blue.shade700,
+                  color: Colors.blue.shade400,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -387,30 +564,37 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildTextField(String label, String hint) {
+  Widget _buildTextField(
+      String label, String hint, TextEditingController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          style: TextStyle(
+            fontWeight: FontWeight.w500,
+            fontSize: 14,
+            color: AppColors.txtPrimary(context),
+          ),
         ),
         const SizedBox(height: 8),
         TextField(
+          controller: controller,
+          style: TextStyle(color: AppColors.txtPrimary(context)),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(color: Colors.grey.shade400),
+            hintStyle: TextStyle(color: Colors.grey.shade500),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 12,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: AppColors.border(context)),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: AppColors.border(context)),
             ),
           ),
         ),
@@ -419,10 +603,18 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildCategoryCard({required bool isMobile}) {
+    final filteredEntries = categories
+        .asMap()
+        .entries
+        .where((e) =>
+            _categoryFilter == 'Tất cả' || e.value.type == _categoryFilter)
+        .toList();
+
     return Container(
       padding: EdgeInsets.all(isMobile ? 16 : 24),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade200),
+        color: AppColors.card(context),
+        border: Border.all(color: AppColors.border(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -431,10 +623,27 @@ class _ProfilePageState extends State<ProfilePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
-                child: Text(
-                  "Danh mục của tôi",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Danh mục của tôi",
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.txtPrimary(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      "${categories.length} danh mục • Tùy chỉnh theo tài khoản",
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               ElevatedButton.icon(
@@ -447,7 +656,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         style: TextStyle(color: Colors.white),
                       ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue.shade800,
+                  backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -455,60 +664,125 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: categories.length,
-            separatorBuilder: (context, index) =>
-                Divider(color: Colors.grey.shade200),
-            itemBuilder: (context, index) {
-              final cat = categories[index];
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(8),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: ['Tất cả', 'Chi phí', 'Thu nhập'].map((tab) {
+                final isSelected = _categoryFilter == tab;
+                final count = tab == 'Tất cả'
+                    ? categories.length
+                    : categories.where((c) => c.type == tab).length;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text('$tab ($count)'),
+                    selected: isSelected,
+                    selectedColor: AppColors.primary.withValues(alpha: 0.15),
+                    labelStyle: TextStyle(
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.txtPrimary(context),
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 12,
+                    ),
+                    onSelected: (_) => setState(() => _categoryFilter = tab),
                   ),
-                  child: Icon(cat.icon, color: Colors.blue.shade800),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (filteredEntries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  "Chưa có danh mục nào trong nhóm này",
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
-                title: Text(
-                  cat.name,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: FittedBox(
-                  fit: BoxFit.scaleDown,
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filteredEntries.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              itemBuilder: (context, i) {
+                final realIndex = filteredEntries[i].key;
+                final cat = filteredEntries[i].value;
+                final isIncome = cat.type == 'Thu nhập';
+                final badgeColor =
+                    isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.bg(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: cat.color.withValues(alpha: 0.25),
+                    ),
+                  ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(16),
+                          color: cat.color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Text(
-                          cat.type,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade700,
-                          ),
+                        child: Icon(cat.icon, color: cat.color, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              cat.name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                color: AppColors.txtPrimary(context),
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeColor.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                cat.type,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: badgeColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       IconButton(
                         icon: Icon(
                           Icons.edit_outlined,
                           size: 20,
-                          color: Colors.grey.shade600,
+                          color: Colors.grey.shade500,
                         ),
                         onPressed: () =>
-                            _showCategoryDialog(indexToEdit: index),
+                            _showCategoryDialog(indexToEdit: realIndex),
                       ),
                       IconButton(
                         icon: Icon(
@@ -516,14 +790,13 @@ class _ProfilePageState extends State<ProfilePage> {
                           size: 20,
                           color: Colors.red.shade400,
                         ),
-                        onPressed: () => _deleteCategory(index),
+                        onPressed: () => _deleteCategory(realIndex),
                       ),
                     ],
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           const SizedBox(height: 24),
           SizedBox(
             width: isMobile ? double.infinity : null,
@@ -532,12 +805,12 @@ class _ProfilePageState extends State<ProfilePage> {
               icon: const Icon(Icons.logout, size: 18),
               label: const Text("ĐĂNG XUẤT"),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.grey.shade800,
+                foregroundColor: AppColors.txtPrimary(context),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
                   vertical: 16,
                 ),
-                side: BorderSide(color: Colors.grey.shade300),
+                side: BorderSide(color: AppColors.border(context)),
               ),
             ),
           ),
@@ -559,17 +832,7 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
   late TextEditingController _nameController;
   late String _selectedType;
   late IconData _selectedIcon;
-
-  final List<IconData> _availableIcons = [
-    Icons.restaurant,
-    Icons.home,
-    Icons.shopping_bag,
-    Icons.directions_car,
-    Icons.account_balance_wallet,
-    Icons.favorite,
-    Icons.school,
-    Icons.receipt,
-  ];
+  late Color _selectedColor;
 
   @override
   void initState() {
@@ -579,6 +842,7 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
     );
     _selectedType = widget.categoryToEdit?.type ?? 'Chi phí';
     _selectedIcon = widget.categoryToEdit?.icon ?? Icons.restaurant;
+    _selectedColor = widget.categoryToEdit?.color ?? kCategoryColors.first;
   }
 
   @override
@@ -596,9 +860,10 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
             children: [
               Text(
                 isEditing ? "Sửa danh mục" : "Thêm danh mục",
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
+                  color: AppColors.txtPrimary(context),
                 ),
               ),
               const SizedBox(height: 16),
@@ -620,21 +885,71 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                 ],
               ),
               const SizedBox(height: 16),
+              Text(
+                "Chọn màu sắc",
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.txtPrimary(context),
+                ),
+              ),
+              const SizedBox(height: 8),
               Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: _availableIcons.map((icon) {
+                spacing: 10,
+                runSpacing: 10,
+                children: kCategoryColors.map((color) {
+                  final isSelected = _selectedColor.toARGB32() == color.toARGB32();
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = color),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: isSelected
+                            ? Border.all(
+                                color: AppColors.txtPrimary(context),
+                                width: 3,
+                              )
+                            : null,
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 18,
+                            )
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                "Chọn biểu tượng",
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.txtPrimary(context),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: kCategoryIcons.map((icon) {
                   final isSelected = _selectedIcon == icon;
                   return GestureDetector(
                     onTap: () => setState(() => _selectedIcon = icon),
                     child: Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isSelected ? Colors.blue.shade50 : Colors.white,
+                        color: isSelected
+                            ? _selectedColor.withValues(alpha: 0.15)
+                            : AppColors.bg(context),
                         border: Border.all(
                           color: isSelected
-                              ? Colors.blue.shade600
-                              : Colors.grey.shade300,
+                              ? _selectedColor
+                              : AppColors.border(context),
                           width: isSelected ? 2 : 1,
                         ),
                         borderRadius: BorderRadius.circular(12),
@@ -642,22 +957,22 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                       child: Icon(
                         icon,
                         color: isSelected
-                            ? Colors.blue.shade800
-                            : Colors.black87,
+                            ? _selectedColor
+                            : AppColors.txtPrimary(context),
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   OutlinedButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text(
+                    child: Text(
                       "Hủy",
-                      style: TextStyle(color: Colors.black87),
+                      style: TextStyle(color: AppColors.txtPrimary(context)),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -670,12 +985,13 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
                             name: _nameController.text,
                             type: _selectedType,
                             icon: _selectedIcon,
+                            color: _selectedColor,
                           ),
                         );
                       }
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue.shade800,
+                      backgroundColor: AppColors.primary,
                     ),
                     child: const Text(
                       "LƯU",
@@ -698,16 +1014,19 @@ class _AddCategoryDialogState extends State<AddCategoryDialog> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.blue.shade50 : Colors.white,
+          color: isSelected
+              ? AppColors.primary.withValues(alpha: 0.15)
+              : AppColors.bg(context),
           border: Border.all(
-            color: isSelected ? Colors.blue.shade100 : Colors.grey.shade300,
+            color: isSelected ? AppColors.primary : AppColors.border(context),
           ),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           type,
           style: TextStyle(
-            color: isSelected ? Colors.blue.shade800 : Colors.black87,
+            color: isSelected ? AppColors.primary : AppColors.txtPrimary(context),
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
       ),

@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/category_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/core/services/bill_scanner_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 
 class AddTransactionDialog extends StatefulWidget {
   final TransactionModel?
@@ -22,7 +26,10 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   late TextEditingController _amountController;
   late DateTime selectedDate;
   late CategoryType selectedCategory;
+  List<CategoryItem> _userCategories = [];
+  CategoryItem? _selectedCustomCategory;
   String selectedPayment = 'Tiền mặt';
+  String? _attachedImagePath; // Ảnh đính kèm giao dịch
 
   @override
   void initState() {
@@ -36,6 +43,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       );
       selectedDate = tx.date;
       selectedCategory = tx.category;
+      _attachedImagePath = tx.imagePath;
     } else {
       isExpenseSelected = true;
       _titleController = TextEditingController();
@@ -43,6 +51,39 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       selectedDate = DateTime.now();
       selectedCategory = CategoryType.Food;
     }
+    _loadUserCategories();
+  }
+
+  Future<void> _loadUserCategories() async {
+    final cats = await CategoryService().loadCategories();
+    if (!mounted) return;
+    setState(() {
+      _userCategories = cats;
+      if (widget.transactionToEdit != null) {
+        final tx = widget.transactionToEdit!;
+        final targetName = tx.categoryDisplayName.toLowerCase();
+        _selectedCustomCategory = cats.firstWhere(
+          (c) => c.name.toLowerCase() == targetName,
+          orElse: () => _filteredCategories.isNotEmpty
+              ? _filteredCategories.first
+              : cats.first,
+        );
+      } else {
+        final filtered = _filteredCategories;
+        if (filtered.isNotEmpty) {
+          _selectedCustomCategory = filtered.first;
+          selectedCategory =
+              CategoryService().mapToCategoryType(_selectedCustomCategory!.name);
+        }
+      }
+    });
+  }
+
+  List<CategoryItem> get _filteredCategories {
+    final targetType = isExpenseSelected ? 'Chi phí' : 'Thu nhập';
+    final matched =
+        _userCategories.where((c) => c.type == targetType).toList();
+    return matched.isNotEmpty ? matched : _userCategories;
   }
 
   @override
@@ -116,6 +157,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
           selectedDate = result.date;
           selectedCategory = result.category;
           isExpenseSelected = true;
+          _attachedImagePath = result.imagePath;
         });
 
         if (mounted) {
@@ -136,6 +178,79 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
         setState(() => _isScanning = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Lỗi khi quét hóa đơn: $e')),
+        );
+      }
+    }
+  }
+
+  /// Chọn ảnh đính kèm cho giao dịch (hóa đơn, biên lai, ảnh minh họa)
+  Future<void> _pickAttachImage() async {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: const Text('Chụp ảnh từ Camera'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImageFromSource(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: AppColors.primary),
+              title: const Text('Chọn ảnh từ Thư viện'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImageFromSource(ImageSource.gallery);
+              },
+            ),
+            if (_attachedImagePath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: const Text('Xóa ảnh đính kèm'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _attachedImagePath = null);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickImageFromSource(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (image == null) return;
+
+      // Lưu ảnh vào thư mục lưu trữ cố định của ứng dụng
+      final appDir = await getApplicationDocumentsDirectory();
+      final imgDir = Directory('${appDir.path}/transaction_images');
+      if (!await imgDir.exists()) {
+        await imgDir.create(recursive: true);
+      }
+      final fileName = 'tx_${DateTime.now().millisecondsSinceEpoch}${p.extension(image.path)}';
+      final savedFile = await File(image.path).copy('${imgDir.path}/$fileName');
+
+      if (mounted) {
+        setState(() => _attachedImagePath = savedFile.path);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi khi chọn ảnh: $e')),
         );
       }
     }
@@ -257,7 +372,15 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                     child: _buildTypeCard(
                       title: 'Thu nhập',
                       isSelected: !isExpenseSelected,
-                      onTap: () => setState(() => isExpenseSelected = false),
+                      onTap: () => setState(() {
+                        isExpenseSelected = false;
+                        final filtered = _filteredCategories;
+                        if (filtered.isNotEmpty &&
+                            (_selectedCustomCategory == null ||
+                                !filtered.contains(_selectedCustomCategory))) {
+                          _selectedCustomCategory = filtered.first;
+                        }
+                      }),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -265,7 +388,15 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                     child: _buildTypeCard(
                       title: 'Chi phí',
                       isSelected: isExpenseSelected,
-                      onTap: () => setState(() => isExpenseSelected = true),
+                      onTap: () => setState(() {
+                        isExpenseSelected = true;
+                        final filtered = _filteredCategories;
+                        if (filtered.isNotEmpty &&
+                            (_selectedCustomCategory == null ||
+                                !filtered.contains(_selectedCustomCategory))) {
+                          _selectedCustomCategory = filtered.first;
+                        }
+                      }),
                     ),
                   ),
                 ],
@@ -342,7 +473,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
               ),
               const SizedBox(height: 16),
 
-              // Danh mục
+              // Danh mục (đồng bộ với danh mục cá nhân của tài khoản)
               const Text(
                 'Danh mục',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -351,39 +482,145 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: categories.map((catModel) {
-                  final isSelected = selectedCategory == catModel;
-                  final tempTransaction = TransactionModel(
-                    id: '',
-                    title: '',
-                    amount: 0,
-                    isIncome: false,
-                    category: catModel,
-                    date: DateTime.now(),
-                  );
+                children: _filteredCategories.isNotEmpty
+                    ? _filteredCategories.map((catItem) {
+                        final isSelected =
+                            _selectedCustomCategory?.name == catItem.name;
+                        return ChoiceChip(
+                          avatar: Icon(
+                            catItem.icon,
+                            size: 16,
+                            color: isSelected ? Colors.white : catItem.color,
+                          ),
+                          label: Text(catItem.name),
+                          selected: isSelected,
+                          selectedColor: catItem.color,
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.txtPrimary(context),
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedCustomCategory = catItem;
+                              selectedCategory = CategoryService()
+                                  .mapToCategoryType(catItem.name);
+                            });
+                          },
+                        );
+                      }).toList()
+                    : categories.map((catModel) {
+                        final isSelected = selectedCategory == catModel;
+                        final tempTransaction = TransactionModel(
+                          id: '',
+                          title: '',
+                          amount: 0,
+                          isIncome: false,
+                          category: catModel,
+                          date: DateTime.now(),
+                        );
 
-                  return ChoiceChip(
-                    avatar: Icon(
-                      tempTransaction.categoryIcon,
-                      size: 16,
-                      color: isSelected
-                          ? Colors.white
-                          : tempTransaction.categoryColor,
-                    ),
-                    label: Text(_getCategoryName(catModel)),
-                    selected: isSelected,
-                    selectedColor: AppColors.primary,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
-                    onSelected: (selected) {
-                      setState(() => selectedCategory = catModel);
-                    },
-                  );
-                }).toList(),
+                        return ChoiceChip(
+                          avatar: Icon(
+                            tempTransaction.categoryIcon,
+                            size: 16,
+                            color: isSelected
+                                ? Colors.white
+                                : tempTransaction.categoryColor,
+                          ),
+                          label: Text(_getCategoryName(catModel)),
+                          selected: isSelected,
+                          selectedColor: AppColors.primary,
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.txtPrimary(context),
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          onSelected: (selected) {
+                            setState(() => selectedCategory = catModel);
+                          },
+                        );
+                      }).toList(),
+              ),
+              const SizedBox(height: 24),
+
+              // Ảnh đính kèm giao dịch
+              const Text(
+                'Ảnh đính kèm',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: _pickAttachImage,
+                child: _attachedImagePath != null
+                    ? Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              File(_attachedImagePath!),
+                              width: double.infinity,
+                              height: 160,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: GestureDetector(
+                              onTap: () => setState(() => _attachedImagePath = null),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(
+                                  color: Colors.black54,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Container(
+                        width: double.infinity,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.grey.shade300,
+                            style: BorderStyle.solid,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 32,
+                              color: Colors.grey.shade400,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Thêm hình ảnh hóa đơn / biên lai',
+                              style: TextStyle(
+                                color: Colors.grey.shade500,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
               const SizedBox(height: 24),
               // Phương thức thanh toán
@@ -448,8 +685,17 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                           title: titleText.isEmpty ? 'Giao dịch' : titleText,
                           amount: amountValue,
                           isIncome: !isExpenseSelected,
-                          category: selectedCategory,
+                          category: _selectedCustomCategory != null
+                              ? CategoryService()
+                                  .mapToCategoryType(_selectedCustomCategory!.name)
+                              : selectedCategory,
                           date: selectedDate,
+                          imagePath: _attachedImagePath,
+                          customCategoryName: _selectedCustomCategory?.name,
+                          customCategoryIconCode:
+                              _selectedCustomCategory?.icon.codePoint,
+                          customCategoryColorValue:
+                              _selectedCustomCategory?.color.toARGB32(),
                         );
 
                         Navigator.of(context).pop(resultTransaction);

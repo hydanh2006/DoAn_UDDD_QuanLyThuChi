@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({Key? key}) : super(key: key);
@@ -70,10 +70,8 @@ class _RegisterPageState extends State<RegisterPage> {
       final username = _usernameController.text.trim();
       final password = _passwordController.text;
 
-      // Lưu tài khoản vào bộ nhớ máy
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('saved_username', username);
-      await prefs.setString('saved_password', password);
+      // Lưu tài khoản mới vào danh sách tài khoản riêng biệt
+      await UserSessionService().registerAccount(username, password);
 
       if (mounted) {
         // Trả dữ liệu về trang Đăng nhập để tự động điền

@@ -11,23 +11,6 @@ class ExportService {
   factory ExportService() => _instance;
   ExportService._internal();
 
-  String _getCategoryName(CategoryType type) {
-    switch (type) {
-      case CategoryType.Food:
-        return 'Ăn uống';
-      case CategoryType.Rent:
-        return 'Tiền nhà';
-      case CategoryType.Shopping:
-        return 'Mua sắm';
-      case CategoryType.Salary:
-        return 'Lương';
-      case CategoryType.Entertainment:
-        return 'Giải trí';
-      case CategoryType.Other:
-        return 'Khác';
-    }
-  }
-
   /// Xuất danh sách giao dịch ra file CSV (tương thích mở bằng Excel)
   Future<void> exportToCSV(List<TransactionModel> transactions) async {
     final StringBuffer csvContent = StringBuffer();
@@ -40,7 +23,7 @@ class ExportService {
       final tx = transactions[i];
       final dateStr = DateFormat('dd/MM/yyyy').format(tx.date);
       final typeStr = tx.isIncome ? 'Thu nhập' : 'Chi phí';
-      final categoryStr = _getCategoryName(tx.category);
+      final categoryStr = tx.categoryDisplayName;
       final cleanTitle = tx.title.replaceAll('"', '""');
 
       csvContent.writeln(
@@ -158,7 +141,7 @@ class ExportService {
                   (index + 1).toString(),
                   tx.title,
                   tx.isIncome ? 'Thu' : 'Chi',
-                  _getCategoryName(tx.category),
+                  tx.categoryDisplayName,
                   formatCurrency.format(tx.amount),
                   DateFormat('dd/MM/yyyy').format(tx.date),
                 ];

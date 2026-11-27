@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
+import 'package:doan_appqlthuchi/features/reminder/data/services/reminder_service.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/budget_service.dart';
+import 'package:doan_appqlthuchi/features/dashboard/data/services/wallet_service.dart';
+import 'package:doan_appqlthuchi/features/notifications/data/notification_store.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/main_layout.dart';
 
 import 'register_page.dart';
 import 'forgot_password_page.dart';
-
-import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({Key? key}) : super(key: key);
@@ -33,15 +36,16 @@ class _LoginPageState extends State<LoginPage> {
     final username = _usernameController.text.trim();
     final password = _passwordController.text;
 
-    // Lấy tài khoản đã lưu từ bộ nhớ máy
-    final prefs = await SharedPreferences.getInstance();
-    // Nếu chưa có ai đăng ký, mặc định cho phép dùng admin/123456
-    final savedUsername = prefs.getString('saved_username') ?? 'admin';
-    final savedPassword = prefs.getString('saved_password') ?? '123456';
+    final isValid = await UserSessionService().verifyLogin(username, password);
 
-    // So sánh dữ liệu nhập vào với dữ liệu trong bộ nhớ
-    if (username == savedUsername && password == savedPassword) {
-      await prefs.setBool('is_logged_in', true);
+    if (isValid) {
+      await UserSessionService().loginUser(username);
+      // Nạp lại toàn bộ dữ liệu riêng biệt cho tài khoản vừa đăng nhập
+      await NotificationStore().loadNotifications();
+      await ReminderService().loadReminders();
+      await BudgetService().loadBudgets();
+      await WalletService().loadWallets();
+
       setState(() {
         _hasError = false;
       });

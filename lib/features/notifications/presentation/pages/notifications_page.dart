@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/notifications/data/notification_model.dart';
 import 'package:doan_appqlthuchi/features/notifications/data/notification_store.dart';
 
@@ -16,7 +17,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg(context),
       body: ValueListenableBuilder<List<NotificationModel>>(
         valueListenable: _store.notificationsNotifier,
         builder: (context, allNotifications, _) {

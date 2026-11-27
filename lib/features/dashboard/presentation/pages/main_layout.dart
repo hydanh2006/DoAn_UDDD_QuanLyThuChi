@@ -55,7 +55,7 @@ class _MainLayoutState extends State<MainLayout> {
   Widget _buildMenuContent() {
     return Container(
       width: 250,
-      color: Colors.white,
+      color: AppColors.card(context),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,12 +80,12 @@ class _MainLayoutState extends State<MainLayout> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Text(
+                  Text(
                     'Moni',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                      color: AppColors.txtPrimary(context),
                     ),
                   ),
                 ],
@@ -143,7 +143,9 @@ class _MainLayoutState extends State<MainLayout> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.txtPrimary(context),
                 ),
               ),
             ),
@@ -183,17 +185,17 @@ class _MainLayoutState extends State<MainLayout> {
     final isDesktop = screenWidth >= 800;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       appBar: isDesktop
           ? null
           : AppBar(
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.card(context),
               elevation: 0,
-              iconTheme: const IconThemeData(color: AppColors.textPrimary),
-              title: const Text(
+              iconTheme: IconThemeData(color: AppColors.txtPrimary(context)),
+              title: Text(
                 'Moni',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: AppColors.txtPrimary(context),
                   fontWeight: FontWeight.bold,
                 ),
               ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/transaction_item.dart';
@@ -17,6 +19,26 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   final TransactionService _txService = TransactionService();
+  String _displayName = UserSessionService().currentUsername;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisplayName();
+  }
+
+  Future<void> _loadDisplayName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final session = UserSessionService();
+    final saved = prefs.getString(session.userKey('profile_name'));
+    if (mounted) {
+      setState(() {
+        _displayName = (saved != null && saved.isNotEmpty)
+            ? saved
+            : session.currentUsername;
+      });
+    }
+  }
 
   void _showTransactionForm(BuildContext context) async {
     final result = await showDialog<TransactionModel>(
@@ -34,7 +56,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.bg(context),
       body: StreamBuilder<List<TransactionModel>>(
         stream: _txService.getTransactionsStream(),
         builder: (context, snapshot) {
@@ -53,18 +75,19 @@ class _DashboardPageState extends State<DashboardPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header
-            const Text(
+            Text(
               'Tổng quan',
               style: TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: AppColors.txtPrimary(context),
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Xin chào, Danh',
-              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+            Text(
+              'Xin chào, $_displayName',
+              style: const TextStyle(
+                  fontSize: 16, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 32),
 
@@ -72,8 +95,8 @@ class _DashboardPageState extends State<DashboardPage> {
             Container(
               padding: const EdgeInsets.all(24.0),
               decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: Colors.grey.shade300),
+                color: AppColors.card(context),
+                border: Border.all(color: AppColors.border(context)),
                 borderRadius: BorderRadius.circular(12.0),
               ),
               child: Column(
@@ -89,14 +112,14 @@ class _DashboardPageState extends State<DashboardPage> {
                   const SizedBox(height: 8),
                   Text(
                     formatCurrency.format(currentBalance),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 36,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                      color: AppColors.txtPrimary(context),
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Divider(color: Colors.grey.shade200, height: 1),
+                  Divider(color: AppColors.border(context), height: 1),
                   const SizedBox(height: 24),
 
                   // Thống kê thu chi động
@@ -175,12 +198,12 @@ class _DashboardPageState extends State<DashboardPage> {
               spacing: 8,
               runSpacing: 12,
               children: [
-                const Text(
+                Text(
                   'Giao dịch gần đây',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: AppColors.txtPrimary(context),
                   ),
                 ),
                 Wrap(
@@ -221,8 +244,8 @@ class _DashboardPageState extends State<DashboardPage> {
             // Danh sách giao dịch động từ Firebase
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: Colors.grey.shade300),
+                color: AppColors.card(context),
+                border: Border.all(color: AppColors.border(context)),
                 borderRadius: BorderRadius.circular(12.0),
               ),
               child: snapshot.connectionState == ConnectionState.waiting
@@ -264,6 +287,7 @@ class _DashboardPageState extends State<DashboardPage> {
                               iconBackgroundColor: tx.categoryColor.withValues(
                                 alpha: 0.1,
                               ),
+                              imagePath: tx.imagePath,
                             );
                           },
                         ),
@@ -307,10 +331,10 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 4),
             Text(
               amount,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: AppColors.txtPrimary(context),
               ),
             ),
           ],
@@ -326,9 +350,9 @@ class _DashboardPageState extends State<DashboardPage> {
   ) {
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: AppColors.txtPrimary(context),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        side: BorderSide(color: Colors.grey.shade300),
+        side: BorderSide(color: AppColors.border(context)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       onPressed: onPressed,

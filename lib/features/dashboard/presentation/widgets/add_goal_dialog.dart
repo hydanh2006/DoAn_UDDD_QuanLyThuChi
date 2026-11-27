@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/savings_page.dart';
 
@@ -17,6 +20,7 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
   late TextEditingController _targetController;
   late String _selectedPeriod;
   late DateTime _endDate;
+  String? _selectedImagePath;
 
   @override
   void initState() {
@@ -29,6 +33,7 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
       );
       _selectedPeriod = g.period;
       _endDate = g.endDate;
+      _selectedImagePath = g.imagePath;
     } else {
       _titleController = TextEditingController();
       _targetController = TextEditingController();
@@ -53,6 +58,66 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
     );
     if (picked != null) {
       setState(() => _endDate = picked);
+    }
+  }
+
+  Future<void> _pickImage() async {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Chọn ảnh từ thư viện'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImageFromSource(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Chụp ảnh mới'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImageFromSource(ImageSource.camera);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickImageFromSource(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      final dir = await getApplicationDocumentsDirectory();
+      final goalDir = Directory('${dir.path}/goal_images');
+      if (!await goalDir.exists()) {
+        await goalDir.create(recursive: true);
+      }
+      final savedPath =
+          '${goalDir.path}/goal_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(picked.path).copy(savedPath);
+
+      if (mounted) {
+        setState(() => _selectedImagePath = savedPath);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể chọn ảnh: $e')),
+        );
+      }
     }
   }
 
@@ -178,15 +243,85 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              const Text(
+                'Ảnh bìa mục tiêu (Tùy chọn)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: _pickImage,
+                child: Container(
+                  height: 140,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: AppColors.bg(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border(context)),
+                  ),
+                  child: _selectedImagePath != null &&
+                          File(_selectedImagePath!).existsSync()
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(11),
+                              child: Image.file(
+                                File(_selectedImagePath!),
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: GestureDetector(
+                                onTap: () =>
+                                    setState(() => _selectedImagePath = null),
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.close,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 36,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Nhấn để thêm ảnh mục tiêu',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text(
+                    child: Text(
                       'Hủy',
-                      style: TextStyle(color: AppColors.textPrimary),
+                      style: TextStyle(color: AppColors.txtPrimary(context)),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -215,6 +350,7 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
                             ? widget.goalToEdit!.currentAmount
                             : 0.0,
                         history: isEditing ? widget.goalToEdit!.history : [],
+                        imagePath: _selectedImagePath,
                       );
 
                       Navigator.of(context).pop(updatedGoal);
