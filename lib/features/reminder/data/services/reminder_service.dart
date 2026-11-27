@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/notification_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/notifications/data/notification_store.dart';
@@ -18,10 +19,25 @@ class ReminderService {
 
   List<ReminderModel> get reminders => remindersNotifier.value;
 
-  /// Tải danh sách nhắc nhở từ bộ nhớ máy
+  /// Tải danh sách nhắc nhở từ Cloud / bộ nhớ máy
   Future<void> loadReminders() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final cloudDoc = await CloudSyncService().loadUserDoc('reminders');
+      if (cloudDoc != null && cloudDoc['items'] is List) {
+        final list = (cloudDoc['items'] as List)
+            .map((e) => ReminderModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        for (var r in list) {
+          r.updateStatusBasedOnDate();
+        }
+        remindersNotifier.value = list;
+        await prefs.setString(
+            _storageKey, jsonEncode(list.map((e) => e.toMap()).toList()));
+        await checkAndTriggerAlerts();
+        return;
+      }
+
       final String? jsonStr = prefs.getString(_storageKey);
       if (jsonStr != null && jsonStr.isNotEmpty) {
         final List<dynamic> decoded = jsonDecode(jsonStr);
@@ -34,6 +50,8 @@ class ReminderService {
           r.updateStatusBasedOnDate();
         }
         remindersNotifier.value = list;
+        await CloudSyncService().saveUserDoc(
+            'reminders', {'items': list.map((e) => e.toMap()).toList()});
 
         // Kiểm tra và bắn thông báo nếu có nhắc nhở đến hạn hoặc quá hạn
         await checkAndTriggerAlerts();
@@ -196,6 +214,7 @@ class ReminderService {
       final prefs = await SharedPreferences.getInstance();
       final maps = remindersNotifier.value.map((e) => e.toMap()).toList();
       await prefs.setString(_storageKey, jsonEncode(maps));
+      await CloudSyncService().saveUserDoc('reminders', {'items': maps});
     } catch (e) {
       debugPrint('Error saving reminders: $e');
     }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/notification_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'notification_model.dart';
@@ -29,6 +30,7 @@ class NotificationStore {
             .map((item) => NotificationModel.fromMap(item as Map<String, dynamic>))
             .toList();
         notificationsNotifier.value = list;
+        await _syncAdminBroadcast();
         return;
       }
     } catch (e) {
@@ -46,6 +48,27 @@ class NotificationStore {
       ),
     ];
     _saveToPrefs();
+    await _syncAdminBroadcast();
+  }
+
+  Future<void> _syncAdminBroadcast() async {
+    final broadcast = await CloudSyncService().fetchLatestBroadcast();
+    if (broadcast == null) return;
+    final bId = broadcast['id']?.toString() ?? '';
+    if (bId.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final seenKey = UserSessionService().userKey('last_broadcast_id');
+    if (prefs.getString(seenKey) == bId) return;
+
+    await prefs.setString(seenKey, bId);
+    await addNotification(
+      title: '📢 [Admin] ${broadcast['title'] ?? 'Thông báo hệ thống'}',
+      content: broadcast['content']?.toString() ?? '',
+      icon: Icons.campaign,
+      showSystemNotification: true,
+      notificationId: ('broadcast_$bId').hashCode.abs(),
+    );
   }
 
   /// Thêm một thông báo mới và đồng thời hiển thị thông báo hệ thống lên điện thoại

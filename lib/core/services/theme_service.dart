@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_colors.dart';
+import 'cloud_sync_service.dart';
 import 'user_session_service.dart';
 
 class ThemeService {
@@ -18,10 +18,8 @@ class ThemeService {
       ValueNotifier<String?>(null);
 
   bool get isDarkMode => themeModeNotifier.value == ThemeMode.dark;
-  bool get hasBackgroundImage {
-    final path = backgroundImageNotifier.value;
-    return path != null && path.isNotEmpty && File(path).existsSync();
-  }
+  bool get hasBackgroundImage =>
+      AppImageHelper.isValidImage(backgroundImageNotifier.value);
 
   Future<void> loadTheme() async {
     try {
@@ -29,7 +27,18 @@ class ThemeService {
       final isDark = prefs.getBool(_themeKey) ?? false;
       themeModeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
       final bgKey = UserSessionService().userKey('app_bg_image');
-      backgroundImageNotifier.value = prefs.getString(bgKey);
+      final cloudDoc = await CloudSyncService().loadUserDoc('appearance');
+      if (cloudDoc != null && cloudDoc.containsKey('bgImage')) {
+        final cloudBg = cloudDoc['bgImage'] as String?;
+        backgroundImageNotifier.value = cloudBg;
+        if (cloudBg != null && cloudBg.isNotEmpty) {
+          await prefs.setString(bgKey, cloudBg);
+        } else {
+          await prefs.remove(bgKey);
+        }
+      } else {
+        backgroundImageNotifier.value = prefs.getString(bgKey);
+      }
     } catch (_) {}
   }
 
@@ -43,6 +52,7 @@ class ThemeService {
       } else {
         await prefs.setString(bgKey, path);
       }
+      await CloudSyncService().saveUserDoc('appearance', {'bgImage': path});
     } catch (_) {}
   }
 

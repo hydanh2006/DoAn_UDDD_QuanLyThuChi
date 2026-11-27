@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/core/services/category_service.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/wallet_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/wallet_service.dart';
@@ -256,13 +257,13 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       final picker = ImagePicker();
       final XFile? image = await picker.pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 60,
       );
       if (image == null) return;
 
-      // Lưu ảnh vào thư mục lưu trữ cố định của ứng dụng
+      // Lưu ảnh vào thư mục lưu trữ cố định và mã hóa Base64 nhẹ để đồng bộ
       final appDir = await getApplicationDocumentsDirectory();
       final imgDir = Directory('${appDir.path}/transaction_images');
       if (!await imgDir.exists()) {
@@ -270,9 +271,10 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       }
       final fileName = 'tx_${DateTime.now().millisecondsSinceEpoch}${p.extension(image.path)}';
       final savedFile = await File(image.path).copy('${imgDir.path}/$fileName');
+      final syncedImage = await AppImageHelper.fileToSyncedString(savedFile);
 
       if (mounted) {
-        setState(() => _attachedImagePath = savedFile.path);
+        setState(() => _attachedImagePath = syncedImage);
       }
     } catch (e) {
       if (mounted) {
@@ -585,13 +587,13 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
               const SizedBox(height: 8),
               GestureDetector(
                 onTap: _pickAttachImage,
-                child: _attachedImagePath != null
+                child: AppImageHelper.isValidImage(_attachedImagePath)
                     ? Stack(
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
-                            child: Image.file(
-                              File(_attachedImagePath!),
+                            child: AppImageHelper.buildImage(
+                              _attachedImagePath,
                               width: double.infinity,
                               height: 160,
                               fit: BoxFit.cover,

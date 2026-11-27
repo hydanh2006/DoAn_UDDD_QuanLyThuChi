@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/savings_page.dart';
 
 class AddGoalDialog extends StatefulWidget {
@@ -94,9 +95,9 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 85,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 60,
       );
       if (picked == null) return;
 
@@ -107,10 +108,11 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
       }
       final savedPath =
           '${goalDir.path}/goal_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await File(picked.path).copy(savedPath);
+      final savedFile = await File(picked.path).copy(savedPath);
+      final syncedImage = await AppImageHelper.fileToSyncedString(savedFile);
 
       if (mounted) {
-        setState(() => _selectedImagePath = savedPath);
+        setState(() => _selectedImagePath = syncedImage);
       }
     } catch (e) {
       if (mounted) {
@@ -259,15 +261,14 @@ class _AddGoalDialogState extends State<AddGoalDialog> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppColors.border(context)),
                   ),
-                  child: _selectedImagePath != null &&
-                          File(_selectedImagePath!).existsSync()
+                  child: AppImageHelper.isValidImage(_selectedImagePath)
                       ? Stack(
                           fit: StackFit.expand,
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(11),
-                              child: Image.file(
-                                File(_selectedImagePath!),
+                              child: AppImageHelper.buildImage(
+                                _selectedImagePath,
                                 fit: BoxFit.cover,
                               ),
                             ),

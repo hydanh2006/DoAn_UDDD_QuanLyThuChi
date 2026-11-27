@@ -162,20 +162,20 @@ class _BudgetPageState extends State<BudgetPage> {
                     const SizedBox(height: 24),
 
                     // Bộ lọc Tabs
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         _buildTabButton(
                           'Tháng này',
                           _selectedTab == 'Tháng này',
                           () => setState(() => _selectedTab = 'Tháng này'),
                         ),
-                        const SizedBox(width: 8),
                         _buildTabButton(
                           'Tháng trước',
                           _selectedTab == 'Tháng trước',
                           () => setState(() => _selectedTab = 'Tháng trước'),
                         ),
-                        const SizedBox(width: 8),
                         _buildTabButton(
                           'Tùy chỉnh',
                           _selectedTab == 'Tùy chỉnh',
@@ -189,9 +189,9 @@ class _BudgetPageState extends State<BudgetPage> {
                     Container(
                       padding: const EdgeInsets.all(24.0),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.card(context),
                         borderRadius: BorderRadius.circular(12.0),
-                        border: Border.all(color: Colors.grey.shade300),
+                        border: Border.all(color: AppColors.border(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -207,14 +207,21 @@ class _BudgetPageState extends State<BudgetPage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                '${formatCurrency.format(totalSpent)} / ${formatCurrency.format(totalLimit)}',
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textPrimary,
+                              Expanded(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    '${formatCurrency.format(totalSpent)} / ${formatCurrency.format(totalLimit)}',
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.txtPrimary(context),
+                                    ),
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Text(
                                 '${(overallProgress * 100).toStringAsFixed(0)}%',
                                 style: TextStyle(
@@ -288,14 +295,14 @@ class _BudgetPageState extends State<BudgetPage> {
                           return Container(
                             padding: const EdgeInsets.all(20.0),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: AppColors.card(context),
                               borderRadius: BorderRadius.circular(12.0),
                               border: Border.all(
                                 color: isOverBudget
                                     ? Colors.red.shade400
                                     : isNearWarning
                                         ? Colors.orange.shade300
-                                        : Colors.grey.shade300,
+                                        : AppColors.border(context),
                                 width: isOverBudget ? 1.5 : 1,
                               ),
                             ),
@@ -319,7 +326,7 @@ class _BudgetPageState extends State<BudgetPage> {
                                             : tempTx.categoryColor,
                                       ),
                                     ),
-                                    const SizedBox(width: 16),
+                                    const SizedBox(width: 14),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
@@ -327,26 +334,36 @@ class _BudgetPageState extends State<BudgetPage> {
                                         children: [
                                           Row(
                                             children: [
-                                              Text(
-                                                getCategoryName(budget.category),
-                                                style: const TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.bold,
+                                              Flexible(
+                                                child: Text(
+                                                  getCategoryName(
+                                                      budget.category),
+                                                  style: TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: AppColors.txtPrimary(
+                                                        context),
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                               if (isOverBudget) ...[
                                                 const SizedBox(width: 8),
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
                                                     horizontal: 8,
                                                     vertical: 2,
                                                   ),
                                                   decoration: BoxDecoration(
                                                     color: Colors.red.shade50,
                                                     borderRadius:
-                                                        BorderRadius.circular(6),
+                                                        BorderRadius.circular(
+                                                            6),
                                                     border: Border.all(
-                                                      color: Colors.red.shade200,
+                                                      color:
+                                                          Colors.red.shade200,
                                                     ),
                                                   ),
                                                   child: const Text(
@@ -354,7 +371,8 @@ class _BudgetPageState extends State<BudgetPage> {
                                                     style: TextStyle(
                                                       color: Colors.red,
                                                       fontSize: 11,
-                                                      fontWeight: FontWeight.bold,
+                                                      fontWeight:
+                                                          FontWeight.bold,
                                                     ),
                                                   ),
                                                 ),
@@ -372,36 +390,9 @@ class _BudgetPageState extends State<BudgetPage> {
                                         ],
                                       ),
                                     ),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          formatCurrency.format(spent),
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                            color: isOverBudget
-                                                ? Colors.red
-                                                : Colors.black87,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${(spent / (budget.limitAmount > 0 ? budget.limitAmount : 1) * 100).toStringAsFixed(0)}% đã dùng',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: isOverBudget
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                            color: isOverBudget
-                                                ? Colors.red
-                                                : AppColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 16),
                                     IconButton(
+                                      padding: const EdgeInsets.all(6),
+                                      constraints: const BoxConstraints(),
                                       icon: const Icon(
                                         Icons.edit_outlined,
                                         size: 20,
@@ -410,7 +401,10 @@ class _BudgetPageState extends State<BudgetPage> {
                                       onPressed: () => _showAddBudgetDialog(
                                           editBudget: budget),
                                     ),
+                                    const SizedBox(width: 4),
                                     IconButton(
+                                      padding: const EdgeInsets.all(6),
+                                      constraints: const BoxConstraints(),
                                       icon: const Icon(
                                         Icons.delete_outline,
                                         size: 20,
@@ -423,7 +417,36 @@ class _BudgetPageState extends State<BudgetPage> {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Đã chi: ${formatCurrency.format(spent)}',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: isOverBudget
+                                            ? Colors.red
+                                            : AppColors.txtPrimary(context),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${(spent / (budget.limitAmount > 0 ? budget.limitAmount : 1) * 100).toStringAsFixed(0)}% đã dùng',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: isOverBudget
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        color: isOverBudget
+                                            ? Colors.red
+                                            : AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
                                 LinearProgressIndicator(
                                   value: progress,
                                   minHeight: 6,

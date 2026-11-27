@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
 import 'package:doan_appqlthuchi/core/services/export_service.dart';
@@ -55,8 +55,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.file(
-                File(imagePath),
+              child: AppImageHelper.buildImage(
+                imagePath,
                 fit: BoxFit.contain,
               ),
             ),
@@ -280,8 +280,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                         final tx = filteredTransactions[index];
                         final dateStr = DateFormat('dd/MM/yyyy')
                             .format(tx.date);
-                        final bool hasImage = tx.imagePath != null &&
-                            File(tx.imagePath!).existsSync();
+                        final bool hasImage =
+                            AppImageHelper.isValidImage(tx.imagePath);
 
                         return Padding(
                           padding: const EdgeInsets.symmetric(
@@ -304,8 +304,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                                         ? ClipRRect(
                                             borderRadius:
                                                 BorderRadius.circular(10),
-                                            child: Image.file(
-                                              File(tx.imagePath!),
+                                            child: AppImageHelper.buildImage(
+                                              tx.imagePath,
                                               width: 44,
                                               height: 44,
                                               fit: BoxFit.cover,
@@ -424,8 +424,8 @@ class _TransactionsPageState extends State<TransactionsPage> {
                                       _showFullImage(context, tx.imagePath!),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
-                                    child: Image.file(
-                                      File(tx.imagePath!),
+                                    child: AppImageHelper.buildImage(
+                                      tx.imagePath,
                                       width: double.infinity,
                                       height: 120,
                                       fit: BoxFit.cover,

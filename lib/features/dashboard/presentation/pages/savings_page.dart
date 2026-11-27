@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_goal_dialog.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/deposit_dialog.dart';
@@ -102,16 +103,33 @@ class _SavingsPageState extends State<SavingsPage> {
   Future<void> _loadGoals() async {
     final prefs = await SharedPreferences.getInstance();
     final key = UserSessionService().userKey('app_goals');
+
+    final cloudDoc = await CloudSyncService().loadUserDoc('goals');
+    if (cloudDoc != null && cloudDoc['items'] is List) {
+      try {
+        final loaded = (cloudDoc['items'] as List)
+            .map((e) => SavingGoalModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        await prefs.setString(
+            key, jsonEncode(loaded.map((g) => g.toMap()).toList()));
+        if (mounted) {
+          setState(() => _goals = loaded);
+        }
+        return;
+      } catch (_) {}
+    }
+
     final raw = prefs.getString(key);
     if (raw != null && raw.isNotEmpty) {
       try {
         final List<dynamic> decoded = jsonDecode(raw);
+        final loaded = decoded
+            .map((e) => SavingGoalModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        await CloudSyncService().saveUserDoc(
+            'goals', {'items': loaded.map((g) => g.toMap()).toList()});
         if (mounted) {
-          setState(() {
-            _goals = decoded
-                .map((e) => SavingGoalModel.fromMap(e as Map<String, dynamic>))
-                .toList();
-          });
+          setState(() => _goals = loaded);
         }
       } catch (_) {}
     } else if (mounted) {
@@ -124,8 +142,9 @@ class _SavingsPageState extends State<SavingsPage> {
   Future<void> _saveGoals() async {
     final prefs = await SharedPreferences.getInstance();
     final key = UserSessionService().userKey('app_goals');
-    final encoded = jsonEncode(_goals.map((g) => g.toMap()).toList());
-    await prefs.setString(key, encoded);
+    final maps = _goals.map((g) => g.toMap()).toList();
+    await prefs.setString(key, jsonEncode(maps));
+    await CloudSyncService().saveUserDoc('goals', {'items': maps});
   }
 
   Future<void> _changeGoalCoverImage(SavingGoalModel goal) async {
@@ -179,9 +198,9 @@ class _SavingsPageState extends State<SavingsPage> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 85,
+        maxWidth: 640,
+        maxHeight: 640,
+        imageQuality: 60,
       );
       if (picked == null) return;
 
@@ -192,11 +211,12 @@ class _SavingsPageState extends State<SavingsPage> {
       }
       final savedPath =
           '${goalDir.path}/goal_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await File(picked.path).copy(savedPath);
+      final savedFile = await File(picked.path).copy(savedPath);
+      final syncedImage = await AppImageHelper.fileToSyncedString(savedFile);
 
       if (mounted) {
         setState(() {
-          goal.imagePath = savedPath;
+          goal.imagePath = syncedImage;
         });
         _saveGoals();
       }
@@ -455,8 +475,7 @@ class _SavingsPageState extends State<SavingsPage> {
                       : 0.0;
                   String endDateStr = DateFormat('dd/MM/yyyy')
                       .format(goal.endDate);
-                  final hasImage = goal.imagePath != null &&
-                      File(goal.imagePath!).existsSync();
+                  final hasImage = AppImageHelper.isValidImage(goal.imagePath);
 
                   return Container(
                     width: 380,
@@ -473,8 +492,8 @@ class _SavingsPageState extends State<SavingsPage> {
                           SizedBox(
                             height: 140,
                             width: double.infinity,
-                            child: Image.file(
-                              File(goal.imagePath!),
+                            child: AppImageHelper.buildImage(
+                              goal.imagePath,
                               fit: BoxFit.cover,
                             ),
                           ),
@@ -617,15 +636,14 @@ class _SavingsPageState extends State<SavingsPage> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.border(context)),
                 ),
-                child: goal.imagePath != null &&
-                        File(goal.imagePath!).existsSync()
+                child: AppImageHelper.isValidImage(goal.imagePath)
                     ? Stack(
                         fit: StackFit.expand,
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(13),
-                            child: Image.file(
-                              File(goal.imagePath!),
+                            child: AppImageHelper.buildImage(
+                              goal.imagePath,
                               fit: BoxFit.cover,
                             ),
                           ),

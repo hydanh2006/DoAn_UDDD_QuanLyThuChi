@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/budget_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
@@ -37,10 +38,21 @@ class BudgetService {
     }
   }
 
-  /// Tải danh sách ngân sách từ SharedPreferences
+  /// Tải danh sách ngân sách từ Cloud / SharedPreferences
   Future<void> loadBudgets() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final cloudDoc = await CloudSyncService().loadUserDoc('budgets');
+      if (cloudDoc != null && cloudDoc['items'] is List) {
+        final list = (cloudDoc['items'] as List)
+            .map((e) => BudgetModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        budgetsNotifier.value = list;
+        await prefs.setString(
+            _storageKey, jsonEncode(list.map((e) => e.toMap()).toList()));
+        return;
+      }
+
       final String? jsonStr = prefs.getString(_storageKey);
       if (jsonStr != null && jsonStr.isNotEmpty) {
         final List<dynamic> decoded = jsonDecode(jsonStr);
@@ -48,6 +60,8 @@ class BudgetService {
             .map((e) => BudgetModel.fromMap(e as Map<String, dynamic>))
             .toList();
         budgetsNotifier.value = list;
+        await CloudSyncService().saveUserDoc(
+            'budgets', {'items': list.map((e) => e.toMap()).toList()});
         return;
       }
     } catch (e) {
@@ -146,6 +160,7 @@ class BudgetService {
       final prefs = await SharedPreferences.getInstance();
       final maps = budgetsNotifier.value.map((e) => e.toMap()).toList();
       await prefs.setString(_storageKey, jsonEncode(maps));
+      await CloudSyncService().saveUserDoc('budgets', {'items': maps});
     } catch (e) {
       debugPrint('Error saving budgets: $e');
     }

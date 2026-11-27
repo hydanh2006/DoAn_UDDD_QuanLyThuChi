@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cloud_sync_service.dart';
 
 class UserSessionService {
   static final UserSessionService _instance = UserSessionService._internal();
@@ -12,6 +13,7 @@ class UserSessionService {
 
   String _currentUsername = 'admin';
   String get currentUsername => _currentUsername;
+  bool get isAdmin => _currentUsername == 'admin';
 
   /// Tạo khóa lưu trữ riêng biệt cho từng tài khoản
   String userKey(String prefix) => '${prefix}_$_currentUsername';
@@ -47,7 +49,18 @@ class UserSessionService {
 
   Future<bool> verifyLogin(String username, String password) async {
     final accounts = await _getAccountsMap();
-    return accounts[username] == password;
+    if (accounts[username] == password) {
+      return true;
+    }
+    // Nếu máy mới chưa có trong SharedPreferences, kiểm tra trên Cloud Firestore
+    final cloudPass = await CloudSyncService().fetchAccountPassword(username);
+    if (cloudPass != null && cloudPass == password) {
+      final prefs = await SharedPreferences.getInstance();
+      accounts[username] = cloudPass;
+      await prefs.setString(_accountsMapKey, jsonEncode(accounts));
+      return true;
+    }
+    return false;
   }
 
   Future<void> registerAccount(String username, String password) async {
@@ -55,6 +68,7 @@ class UserSessionService {
     final accounts = await _getAccountsMap();
     accounts[username] = password;
     await prefs.setString(_accountsMapKey, jsonEncode(accounts));
+    await CloudSyncService().saveAccountCredentials(username, password);
   }
 
   Future<void> loginUser(String username) async {
@@ -73,6 +87,23 @@ class UserSessionService {
     final prefs = await SharedPreferences.getInstance();
     final accounts = await _getAccountsMap();
     accounts[_currentUsername] = newPassword;
+    await prefs.setString(_accountsMapKey, jsonEncode(accounts));
+    await CloudSyncService().saveAccountCredentials(_currentUsername, newPassword);
+  }
+
+  Future<void> adminUpdateLocalUserPassword(
+      String username, String newPassword) async {
+    final prefs = await SharedPreferences.getInstance();
+    final accounts = await _getAccountsMap();
+    accounts[username] = newPassword;
+    await prefs.setString(_accountsMapKey, jsonEncode(accounts));
+  }
+
+  Future<void> adminRemoveLocalUser(String username) async {
+    if (username == 'admin') return;
+    final prefs = await SharedPreferences.getInstance();
+    final accounts = await _getAccountsMap();
+    accounts.remove(username);
     await prefs.setString(_accountsMapKey, jsonEncode(accounts));
   }
 }

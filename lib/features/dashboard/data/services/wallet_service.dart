@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import '../models/wallet_model.dart';
 
@@ -20,6 +21,17 @@ class WalletService {
   Future<void> loadWallets() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final cloudDoc = await CloudSyncService().loadUserDoc('wallets');
+      if (cloudDoc != null && cloudDoc['items'] is List) {
+        final list = (cloudDoc['items'] as List)
+            .map((e) => WalletModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        walletsNotifier.value = list;
+        await prefs.setString(
+            _storageKey, jsonEncode(list.map((e) => e.toMap()).toList()));
+        return;
+      }
+
       final String? jsonStr = prefs.getString(_storageKey);
       if (jsonStr != null && jsonStr.isNotEmpty) {
         final List<dynamic> decoded = jsonDecode(jsonStr);
@@ -27,6 +39,8 @@ class WalletService {
             .map((e) => WalletModel.fromMap(e as Map<String, dynamic>))
             .toList();
         walletsNotifier.value = list;
+        await CloudSyncService().saveUserDoc(
+            'wallets', {'items': list.map((e) => e.toMap()).toList()});
         return;
       }
     } catch (e) {
@@ -130,6 +144,7 @@ class WalletService {
       final prefs = await SharedPreferences.getInstance();
       final maps = walletsNotifier.value.map((e) => e.toMap()).toList();
       await prefs.setString(_storageKey, jsonEncode(maps));
+      await CloudSyncService().saveUserDoc('wallets', {'items': maps});
     } catch (e) {
       debugPrint('Error saving wallets: $e');
     }

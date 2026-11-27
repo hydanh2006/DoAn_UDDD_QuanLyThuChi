@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 
@@ -126,8 +127,21 @@ class CategoryService {
   Future<List<CategoryItem>> loadCategories() async {
     final prefs = await SharedPreferences.getInstance();
     final key = UserSessionService().userKey('app_categories');
-    final raw = prefs.getString(key);
 
+    final cloudDoc = await CloudSyncService().loadUserDoc('categories');
+    if (cloudDoc != null && cloudDoc['items'] is List) {
+      try {
+        final loaded = (cloudDoc['items'] as List)
+            .map((e) => CategoryItem.fromMap(e as Map<String, dynamic>))
+            .toList();
+        categoriesNotifier.value = loaded;
+        await prefs.setString(
+            key, jsonEncode(loaded.map((e) => e.toMap()).toList()));
+        return loaded;
+      } catch (_) {}
+    }
+
+    final raw = prefs.getString(key);
     List<CategoryItem> loaded = _defaultCategories;
     if (raw != null && raw.isNotEmpty) {
       try {
@@ -135,6 +149,8 @@ class CategoryService {
         loaded = decoded
             .map((e) => CategoryItem.fromMap(e as Map<String, dynamic>))
             .toList();
+        await CloudSyncService().saveUserDoc(
+            'categories', {'items': loaded.map((e) => e.toMap()).toList()});
       } catch (_) {}
     }
     categoriesNotifier.value = loaded;
@@ -145,10 +161,9 @@ class CategoryService {
     categoriesNotifier.value = List<CategoryItem>.from(list);
     final prefs = await SharedPreferences.getInstance();
     final key = UserSessionService().userKey('app_categories');
-    await prefs.setString(
-      key,
-      jsonEncode(list.map((e) => e.toMap()).toList()),
-    );
+    final maps = list.map((e) => e.toMap()).toList();
+    await prefs.setString(key, jsonEncode(maps));
+    await CloudSyncService().saveUserDoc('categories', {'items': maps});
   }
 
   /// Ánh xạ tên danh mục cá nhân sang CategoryType để tương thích với Ngân sách & Thống kê

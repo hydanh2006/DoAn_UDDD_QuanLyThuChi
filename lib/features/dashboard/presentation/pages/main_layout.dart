@@ -2,8 +2,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/services/cloud_sync_service.dart';
 import '../../../../core/services/theme_service.dart';
+import '../../../../core/services/user_session_service.dart';
 import 'dashboard_page.dart';
+import 'package:doan_appqlthuchi/features/admin/presentation/pages/admin_panel_page.dart';
 
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/transactions_page.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/pages/budget_page.dart';
@@ -43,6 +46,7 @@ class _MainLayoutState extends State<MainLayout> {
     const AnalyticsPage(),
     const WalletsPage(),
     const SplitBillPage(),
+    const AdminPanelPage(),
   ];
 
   void _onMenuTapped(int index) {
@@ -90,6 +94,28 @@ class _MainLayoutState extends State<MainLayout> {
                       color: AppColors.txtPrimary(context),
                     ),
                   ),
+                  if (UserSessionService().isAdmin) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.amber.shade700),
+                      ),
+                      child: Text(
+                        'ADMIN',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.amber.shade800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -111,6 +137,17 @@ class _MainLayoutState extends State<MainLayout> {
             _buildMenuItem(9, Icons.group_outlined, 'Chia tiền nhóm'),
             _buildMenuItem(3, Icons.notifications_none_outlined, 'Thông báo'),
             _buildMenuItem(4, Icons.person_outline, 'Hồ sơ & Cài đặt'),
+            if (UserSessionService().isAdmin) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Divider(height: 1),
+              ),
+              _buildMenuItem(
+                10,
+                Icons.admin_panel_settings_outlined,
+                'Quản trị hệ thống',
+              ),
+            ],
             const SizedBox(height: 24),
           ],
         ),
@@ -189,9 +226,7 @@ class _MainLayoutState extends State<MainLayout> {
     return ValueListenableBuilder<String?>(
       valueListenable: ThemeService().backgroundImageNotifier,
       builder: (context, bgPath, _) {
-        final hasBg = bgPath != null &&
-            bgPath.isNotEmpty &&
-            File(bgPath).existsSync();
+        final hasBg = AppImageHelper.isValidImage(bgPath);
 
         final scaffold = Scaffold(
           backgroundColor: hasBg ? Colors.transparent : AppColors.bg(context),
@@ -279,8 +314,8 @@ class _MainLayoutState extends State<MainLayout> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            Image.file(
-              File(bgPath),
+            AppImageHelper.buildImage(
+              bgPath,
               fit: BoxFit.cover,
             ),
             Container(

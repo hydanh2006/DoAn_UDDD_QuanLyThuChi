@@ -1,8 +1,8 @@
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/services/cloud_sync_service.dart';
 
 import 'package:intl/intl.dart';
 class TransactionItem extends StatelessWidget {
@@ -37,8 +37,8 @@ class TransactionItem extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.file(
-                File(imagePath!),
+              child: AppImageHelper.buildImage(
+                imagePath,
                 fit: BoxFit.contain,
               ),
             ),
@@ -67,7 +67,7 @@ class TransactionItem extends StatelessWidget {
   Widget build(BuildContext context) {
     // Format số tiền (ví dụ: 50.000 đ)
     final formatCurrency = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-    final bool hasImage = imagePath != null && File(imagePath!).existsSync();
+    final bool hasImage = AppImageHelper.isValidImage(imagePath);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -156,8 +156,8 @@ class TransactionItem extends StatelessWidget {
               onTap: () => _showFullImage(context),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(imagePath!),
+                child: AppImageHelper.buildImage(
+                  imagePath,
                   width: double.infinity,
                   height: 140,
                   fit: BoxFit.cover,

@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/core/services/category_service.dart';
+import 'package:doan_appqlthuchi/core/services/cloud_sync_service.dart';
 import 'package:doan_appqlthuchi/core/services/user_session_service.dart';
 import 'package:doan_appqlthuchi/features/auth/presentation/pages/login_page.dart';
 import 'package:doan_appqlthuchi/core/services/theme_service.dart';
@@ -56,6 +57,31 @@ class _ProfilePageState extends State<ProfilePage> {
     // Nạp danh mục riêng của tài khoản qua CategoryService
     final loadedCats = await CategoryService().loadCategories();
 
+    // Nạp thông tin hồ sơ từ Cloud (nếu có) và đồng bộ với SharedPreferences
+    final cloudProfile = await CloudSyncService().loadUserDoc('profile');
+    if (cloudProfile != null) {
+      if (cloudProfile['name'] != null) {
+        await prefs.setString(
+            session.userKey('profile_name'), cloudProfile['name']);
+      }
+      if (cloudProfile['email'] != null) {
+        await prefs.setString(
+            session.userKey('profile_email'), cloudProfile['email']);
+      }
+      if (cloudProfile['phone'] != null) {
+        await prefs.setString(
+            session.userKey('profile_phone'), cloudProfile['phone']);
+      }
+      if (cloudProfile['currency'] != null) {
+        await prefs.setString(
+            session.userKey('profile_currency'), cloudProfile['currency']);
+      }
+      if (cloudProfile['avatar'] != null) {
+        await prefs.setString(
+            session.userKey('profile_avatar'), cloudProfile['avatar']);
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       _displayName =
@@ -93,11 +119,17 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final prefs = await SharedPreferences.getInstance();
     final session = UserSessionService();
+    final currencyValue = newCurrency.isEmpty ? 'VND' : newCurrency;
     await prefs.setString(session.userKey('profile_name'), newName);
     await prefs.setString(session.userKey('profile_email'), newEmail);
     await prefs.setString(session.userKey('profile_phone'), newPhone);
-    await prefs.setString(session.userKey('profile_currency'),
-        newCurrency.isEmpty ? 'VND' : newCurrency);
+    await prefs.setString(session.userKey('profile_currency'), currencyValue);
+    await CloudSyncService().saveUserDoc('profile', {
+      'name': newName,
+      'email': newEmail,
+      'phone': newPhone,
+      'currency': currencyValue,
+    });
 
     if (!mounted) return;
     setState(() {
@@ -149,22 +181,24 @@ class _ProfilePageState extends State<ProfilePage> {
       final picker = ImagePicker();
       final XFile? image = await picker.pickImage(
         source: source,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 85,
+        maxWidth: 400,
+        maxHeight: 400,
+        imageQuality: 60,
       );
       if (image == null) return;
 
       final appDir = await getApplicationDocumentsDirectory();
       final fileName = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
+      final syncedAvatar = await AppImageHelper.fileToSyncedString(savedFile);
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-          UserSessionService().userKey('profile_avatar'), savedFile.path);
+          UserSessionService().userKey('profile_avatar'), syncedAvatar);
+      await CloudSyncService().saveUserDoc('profile', {'avatar': syncedAvatar});
 
       if (mounted) {
-        setState(() => _avatarPath = savedFile.path);
+        setState(() => _avatarPath = syncedAvatar);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Đã cập nhật ảnh đại diện!')),
         );
@@ -372,8 +406,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildProfileCard() {
-    final bool hasAvatar =
-        _avatarPath != null && File(_avatarPath!).existsSync();
+    final avatarProvider = AppImageHelper.imageProvider(_avatarPath);
+    final bool hasAvatar = avatarProvider != null;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -389,8 +423,7 @@ class _ProfilePageState extends State<ProfilePage> {
               CircleAvatar(
                 radius: 35,
                 backgroundColor: Colors.blue.shade50,
-                backgroundImage:
-                    hasAvatar ? FileImage(File(_avatarPath!)) : null,
+                backgroundImage: avatarProvider,
                 child: !hasAvatar
                     ? Icon(
                         Icons.person,
@@ -404,13 +437,53 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _displayName,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        color: AppColors.txtPrimary(context),
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _displayName,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                              color: AppColors.txtPrimary(context),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (UserSessionService().isAdmin) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.amber.shade700),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.workspace_premium,
+                                  size: 13,
+                                  color: Colors.amber.shade800,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'ADMIN',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.amber.shade800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
                       _email,
@@ -496,9 +569,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ValueListenableBuilder<String?>(
             valueListenable: ThemeService().backgroundImageNotifier,
             builder: (context, bgPath, _) {
-              final hasBg = bgPath != null &&
-                  bgPath.isNotEmpty &&
-                  File(bgPath).existsSync();
+              final hasBg = AppImageHelper.isValidImage(bgPath);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -538,8 +609,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 12),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: Image.file(
-                        File(bgPath),
+                      child: AppImageHelper.buildImage(
+                        bgPath,
                         height: 110,
                         width: double.infinity,
                         fit: BoxFit.cover,
@@ -630,9 +701,9 @@ class _ProfilePageState extends State<ProfilePage> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
+        maxWidth: 720,
+        maxHeight: 720,
+        imageQuality: 60,
       );
       if (picked == null) return;
 
@@ -640,9 +711,10 @@ class _ProfilePageState extends State<ProfilePage> {
       final username = UserSessionService().currentUsername;
       final savedPath =
           '${dir.path}/app_bg_${username}_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      await File(picked.path).copy(savedPath);
+      final savedFile = await File(picked.path).copy(savedPath);
+      final syncedBg = await AppImageHelper.fileToSyncedString(savedFile);
 
-      await ThemeService().setBackgroundImage(savedPath);
+      await ThemeService().setBackgroundImage(syncedBg);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
