@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
+import 'package:doan_appqlthuchi/core/services/bill_scanner_service.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 class AddTransactionDialog extends StatefulWidget {
@@ -61,6 +63,81 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       setState(() {
         selectedDate = picked;
       });
+    }
+  }
+
+  bool _isScanning = false;
+
+  void _scanBill() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: const Text('Chụp ảnh hóa đơn từ Camera'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _processScan(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: AppColors.primary),
+              title: const Text('Chọn ảnh hóa đơn từ Thư viện'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _processScan(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _processScan(ImageSource source) async {
+    if (!mounted) return;
+    setState(() => _isScanning = true);
+    try {
+      final result = await BillScannerService().scanBill(source);
+      if (!mounted) return;
+      setState(() => _isScanning = false);
+
+      if (result != null) {
+        setState(() {
+          _titleController.text = result.title;
+          if (result.amount > 0) {
+            _amountController.text = result.amount.toStringAsFixed(0);
+          }
+          selectedDate = result.date;
+          selectedCategory = result.category;
+          isExpenseSelected = true;
+        });
+
+        if (mounted) {
+          final formatCurrency =
+              NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Đã quét xong: ${result.title} (${formatCurrency.format(result.amount)})',
+              ),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isScanning = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi khi quét hóa đơn: $e')),
+        );
+      }
     }
   }
 
@@ -136,6 +213,42 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                 ],
               ),
               const SizedBox(height: 16),
+
+              // Nút Quét hóa đơn tự động bằng Camera / OCR
+              if (!isEditing) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _isScanning ? null : _scanBill,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side:
+                          const BorderSide(color: AppColors.primary, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 16,
+                      ),
+                    ),
+                    icon: _isScanning
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.document_scanner, size: 20),
+                    label: Text(
+                      _isScanning
+                          ? 'Đang phân tích hóa đơn...'
+                          : 'Quét hóa đơn tự động (Camera / Thư viện ảnh)',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               // Loại Thu / Chi
               Row(

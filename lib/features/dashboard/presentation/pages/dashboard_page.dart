@@ -129,6 +129,30 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Row(
                 children: [
                   _buildQuickActionBtn(
+                    Icons.bar_chart,
+                    'Thống kê',
+                    () => widget.onNavigate?.call(7),
+                  ),
+                  const SizedBox(width: 12),
+                  _buildQuickActionBtn(
+                    Icons.account_balance_wallet_outlined,
+                    'Ví tiền',
+                    () => widget.onNavigate?.call(8),
+                  ),
+                  const SizedBox(width: 12),
+                  _buildQuickActionBtn(
+                    Icons.group_outlined,
+                    'Chia tiền',
+                    () => widget.onNavigate?.call(9),
+                  ),
+                  const SizedBox(width: 12),
+                  _buildQuickActionBtn(
+                    Icons.pie_chart_outline,
+                    'Ngân sách',
+                    () => widget.onNavigate?.call(6),
+                  ),
+                  const SizedBox(width: 12),
+                  _buildQuickActionBtn(
                     Icons.savings_outlined,
                     'Tiết kiệm',
                     () => widget.onNavigate?.call(1),
@@ -138,12 +162,6 @@ class _DashboardPageState extends State<DashboardPage> {
                     Icons.calendar_today_outlined,
                     'Nhắc nhở',
                     () => widget.onNavigate?.call(2),
-                  ),
-                  const SizedBox(width: 12),
-                  _buildQuickActionBtn(
-                    Icons.pie_chart_outline,
-                    'Ngân sách',
-                    () => widget.onNavigate?.call(6),
                   ),
                 ],
               ),

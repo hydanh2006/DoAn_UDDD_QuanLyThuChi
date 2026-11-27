@@ -41,6 +41,7 @@ class _LoginPageState extends State<LoginPage> {
 
     // So sánh dữ liệu nhập vào với dữ liệu trong bộ nhớ
     if (username == savedUsername && password == savedPassword) {
+      await prefs.setBool('is_logged_in', true);
       setState(() {
         _hasError = false;
       });

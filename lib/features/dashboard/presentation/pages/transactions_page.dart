@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:doan_appqlthuchi/core/theme/app_colors.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/models/transaction_model.dart';
 import 'package:doan_appqlthuchi/features/dashboard/data/services/transaction_service.dart';
+import 'package:doan_appqlthuchi/core/services/export_service.dart';
 import 'package:doan_appqlthuchi/features/dashboard/presentation/widgets/add_transaction_dialog.dart';
 
 class TransactionsPage extends StatefulWidget {
@@ -94,6 +95,78 @@ class _TransactionsPageState extends State<TransactionsPage> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Xuất dữ liệu',
+                  onSelected: (value) async {
+                    if (allTransactions.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Chưa có giao dịch để xuất báo cáo')),
+                      );
+                      return;
+                    }
+
+                    if (value == 'csv') {
+                      await ExportService().exportToCSV(allTransactions);
+                    } else if (value == 'pdf') {
+                      final inc = allTransactions
+                          .where((t) => t.isIncome)
+                          .fold(0.0, (s, t) => s + t.amount);
+                      final exp = allTransactions
+                          .where((t) => !t.isIncome)
+                          .fold(0.0, (s, t) => s + t.amount);
+                      await ExportService().exportToPDF(
+                        allTransactions,
+                        totalIncome: inc,
+                        totalExpense: exp,
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'csv',
+                      child: Row(
+                        children: [
+                          Icon(Icons.table_chart, color: Colors.green),
+                          SizedBox(width: 8),
+                          Text('Xuất Excel / CSV'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'pdf',
+                      child: Row(
+                        children: [
+                          Icon(Icons.picture_as_pdf, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('Xuất báo cáo PDF'),
+                        ],
+                      ),
+                    ),
+                  ],
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.file_download_outlined,
+                            size: 18, color: AppColors.primary),
+                        SizedBox(width: 6),
+                        Text(
+                          'Xuất báo cáo',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

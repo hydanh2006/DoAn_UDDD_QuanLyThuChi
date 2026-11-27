@@ -23,6 +23,35 @@ class ReminderModel {
     this.status = ReminderStatus.pending,
   });
 
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'title': title,
+      'amount': amount,
+      'frequency': frequency,
+      'reminderDate': reminderDate.millisecondsSinceEpoch,
+      'dueDate': dueDate.millisecondsSinceEpoch,
+      'note': note,
+      'status': status.name,
+    };
+  }
+
+  factory ReminderModel.fromMap(Map<String, dynamic> map) {
+    return ReminderModel(
+      id: map['id'] ?? '',
+      title: map['title'] ?? '',
+      amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+      frequency: map['frequency'] ?? 'Một lần',
+      reminderDate: DateTime.fromMillisecondsSinceEpoch(map['reminderDate'] ?? 0),
+      dueDate: DateTime.fromMillisecondsSinceEpoch(map['dueDate'] ?? 0),
+      note: map['note'],
+      status: ReminderStatus.values.firstWhere(
+        (e) => e.name == map['status'],
+        orElse: () => ReminderStatus.pending,
+      ),
+    );
+  }
+
   // Lấy Icon dựa theo loại hóa đơn
   IconData get icon {
     switch (title) {

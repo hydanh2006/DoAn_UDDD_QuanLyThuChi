@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:doan_appqlthuchi/features/auth/presentation/pages/login_page.dart';
+import 'package:doan_appqlthuchi/core/services/theme_service.dart';
 
 class CategoryItem {
   String name;
@@ -105,13 +107,17 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Text('Hủy', style: TextStyle(color: Colors.grey.shade700)),
             ),
             ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (context) => const LoginPage()),
-                  (Route<dynamic> route) => false,
-                );
+              onPressed: () async {
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setBool('is_logged_in', false);
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const LoginPage()),
+                    (Route<dynamic> route) => false,
+                  );
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red.shade600,
@@ -169,6 +175,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     children: [
                       _buildProfileCard(),
                       const SizedBox(height: 16),
+                      _buildAppearanceCard(),
+                      const SizedBox(height: 16),
                       _buildInfoForm(),
                       const SizedBox(height: 16),
                       _buildCategoryCard(isMobile: true),
@@ -183,6 +191,8 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: Column(
                           children: [
                             _buildProfileCard(),
+                            const SizedBox(height: 24),
+                            _buildAppearanceCard(),
                             const SizedBox(height: 24),
                             _buildInfoForm(),
                           ],
@@ -261,6 +271,52 @@ class _ProfilePageState extends State<ProfilePage> {
                 side: BorderSide(color: Colors.grey.shade300),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppearanceCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "Cài đặt giao diện",
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          const SizedBox(height: 16),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: ThemeService().themeModeNotifier,
+            builder: (context, mode, _) {
+              final isDark = mode == ThemeMode.dark;
+              return SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: Icon(
+                  isDark ? Icons.dark_mode : Icons.light_mode,
+                  color: isDark ? Colors.amber : Colors.blue,
+                ),
+                title: const Text(
+                  "Chế độ giao diện Tối (Dark Mode)",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  isDark
+                      ? "Đang bật giao diện nền tối bảo vệ mắt"
+                      : "Đang bật giao diện nền sáng",
+                  style: const TextStyle(fontSize: 12),
+                ),
+                value: isDark,
+                onChanged: (val) => ThemeService().toggleTheme(val),
+              );
+            },
           ),
         ],
       ),
