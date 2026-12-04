@@ -1,4 +1,4 @@
-# 💰 Moni — Ứng Dụng Quản Lý Thu Chi Cá Nhân (`doan_appqlthuchi`)
+# Moni — Ứng Dụng Quản Lý Thu Chi Cá Nhân (`doan_appqlthuchi`)
 
 > **Moni** là ứng dụng quản lý tài chính cá nhân đa nền tảng được phát triển bằng **Flutter** kết hợp **Cloud Firestore**, giúp người dùng theo dõi thu chi theo thời gian thực, quản lý đa ví, thiết lập ngân sách cảnh báo thông minh, quét hóa đơn tự động (OCR), lập mục tiêu tiết kiệm, chia tiền nhóm và xuất báo cáo PDF/CSV.
 
